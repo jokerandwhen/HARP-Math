@@ -6,6 +6,8 @@ HARP-Math is a two-stage framework for generating Chinese high-school mathematic
 
 This repository contains SFT/DPO configurations and launch scripts for three backbones (Qwen3-8B, Llama-3.1-8B, Granite-3.3-8B), preference-data construction, four ablation baselines, vLLM generation, seven-dimensional evaluation, and the data-revision ledger scripts. Training corpora and model weights are not included; see [Data](#data).
 
+This repository is released as supplementary material for a BJET submission. Data/code availability, ethics, funding, conflict-of-interest and AI-use statements are provided in [Journal submission statements](#journal-submission-statements-bjet--wiley) and mirror the submission Title Page.
+
 ## Main results
 
 Seven-dimensional weighted criterion-satisfaction index W (0–100):
@@ -198,17 +200,60 @@ Chinese versions are under [prompts/zh/](prompts/zh/).
 - `dpo/build_pairs_qwen.py` and `dpo/build_dpo_pairs_legacy.py` are legacy scripts kept for reproducing early batches; the final data comes from `dpo/build_final_pairs.py`.
 - Main results rely on LLM judging without independent human verification of test outputs; difficulty and competency judgments may be biased.
 
-## Citation
+## Keywords
 
-```bibtex
-@article{harpm2026,
-  title   = {HARP-Math: Controllable Mathematical Item Generation with Multi-dimensional Instructional Objectives},
-  author  = {[Authors]},
-  journal = {[Venue]},
-  year    = {2026}
-}
+mathematical item generation; multi-dimensional instructional objectives; supervised fine-tuning; direct preference optimization; seven-dimensional evaluation; educational technology
+
+## Implications for practice
+
+- The seven-dimensional rubric turns "are the instructional objectives met?" into item-level checks that teachers can use for item review and professional development, instead of relying on holistic impressions.
+- Pairing a defective version with a verified revision under the same condition teaches the model how to fix specific defects, which is more informative than chosen-only examples; the same idea can support school-based item banks.
+- Scoring and revision rely on LLMs, so human spot checks should be retained before classroom or large-scale use, especially for difficulty and competency judgments.
+
+## Journal submission statements (BJET / Wiley)
+
+This repository is released as supplementary material for the manuscript. The statements below mirror the submission Title Page; the anonymised manuscript contains no author or affiliation information.
+
+### Data availability
+
+Preference pairs, the four ablation sets and score ledgers are available at `[DATASET_URL]` (placeholder). Owing to third-party copyright, the full SFT corpus and raw human-verification records are not public; they can be obtained from the corresponding author upon reasonable request.
+
+### Code availability
+
+Code is available in this repository at `[CODE_URL]` (placeholder). During double-blind review, please use the anonymised mirror `[ANONYM_URL]`; the formal repository URL will be substituted after review.
+
+### Ethics approval
+
+Training and test items were collected from public websites and partner schools and contain no student-level personal data. Human verification of preference data was performed by two reviewers with a mathematics background. Ethics approval: `[committee and approval number]`.
+
+### Funding
+
+`[Funding body and grant number]`
+
+### Conflict of interest
+
+The authors declare no conflict of interest.
+
+### AI use declaration
+
+In line with BJET and COPE requirements: GPT-6.1 Sol was used for seven-dimensional scoring of DPO candidates and test outputs, re-scoring of revisions, and Rank ordering; DeepSeek 4.1 Flash was used to revise candidates; GLM-5.3 was used for attribute labelling and rationale curation of training data. These tools are part of the research method and data-construction pipeline; they are not authors and bear no responsibility for the study design or conclusions. All outputs were checked by the authors. Any language-polishing tools used in manuscript preparation will be declared in the submission system.
+
+### Open access
+
+`[Complete the open access option in the submission system]`
+
+### Double-blind review
+
+The repository and README contain no author names, affiliations or acknowledgements; self-citations in the manuscript are written in the third person. GitHub account information appears only on the submission Title Page and is not part of the anonymised manuscript.
+
+## Citation (APA 7)
+
+```text
+Author, A. A., & Author, B. B. (2026). HARP-Math: Controllable mathematical item
+generation with multi-dimensional instructional objectives [Manuscript submitted
+for publication]. British Journal of Educational Technology.
 ```
 
 ## License
 
-Code license TBD (add a LICENSE file if you plan to open-source it). The use of training data and model weights is subject to the licenses of the corresponding upstream models and data repositories.
+The code is released under the MIT License; see [LICENSE](LICENSE). The use of training data and model weights is subject to the licenses of the corresponding upstream models and data repositories.

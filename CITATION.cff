@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this code or the HARP-Math data, please cite the HARP-Math manuscript."
+title: "HARP-Math: Controllable Mathematical Item Generation with Multi-dimensional Instructional Objectives"
+abstract: "Code for two-stage mathematical item generation: RAJ-SFT (rationale-augmented joint supervised fine-tuning) and HVR-DPO (revision-based preference optimization), with seven-dimensional evaluation."
+type: software
+authors:
+  - name: "HARP-Math Authors"
+license: MIT
+version: 1.0.0
+date-released: 2026-12-19
+keywords:
+  - mathematical item generation
+  - multi-dimensional instructional objectives
+  - supervised fine-tuning
+  - direct preference optimization
+  - educational technology
+preferred-citation:
+  type: article
+  title: "HARP-Math: Controllable Mathematical Item Generation with Multi-dimensional Instructional Objectives"
+  authors:
+    - name: "HARP-Math Authors"
+  journal: "British Journal of Educational Technology"
+  year: 2026

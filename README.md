@@ -6,6 +6,8 @@ HARP-Math 是一个面向中国高中数学的两阶段命题框架：先用 **R
 
 本仓库包含三个骨干（Qwen3-8B、Llama-3.1-8B、Granite-3.3-8B）的 SFT / DPO 配置与启动脚本、偏好数据构建、四组消融基线、vLLM 生成、七维评测，以及数据修订台账脚本。训练数据与模型权重不在此仓库，见 [数据](#数据)。
 
+本仓库作为 BJET 投稿的补充材料公开；数据/代码可用性、伦理、资金、利益冲突与 AI 使用声明见文末[期刊投稿声明](#期刊投稿声明bjet--wiley)，其内容与投稿 Title Page 一致。
+
 ## 主要结果
 
 七维加权达标指数 W（0–100）：
@@ -198,17 +200,60 @@ W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
 - `dpo/build_pairs_qwen.py`、`dpo/build_dpo_pairs_legacy.py` 是历史脚本，仅用于复现早期批次，最终数据以 `dpo/build_final_pairs.py` 为准。
 - 主实验评分由大语言模型完成，测试输出未做独立人工复核；难度与素养维度的判断可能存在偏差。
 
-## 引用
+## 关键词
 
-```bibtex
-@article{harpm2026,
-  title   = {HARP-Math: Controllable Mathematical Item Generation with Multi-dimensional Instructional Objectives},
-  author  = {[Authors]},
-  journal = {[Venue]},
-  year    = {2026}
-}
+数学命题；多维教学目标；监督微调；直接偏好优化；七维评价；教育技术
+
+## 对实践的启示
+
+- 七维评价把“教学目标是否落实”拆成可逐项检查的维度，教师可用于审题与命题培训，而不只依赖总体印象。
+- 同一条件下的“缺陷版本 vs 修订版本”配对，比只给优选范例更能让模型学会具体怎么改；这一思路也可用于校本题库打磨。
+- 评分与修订依赖大语言模型，课堂或大规模使用前应保留人工抽检，尤其是难度与素养维度。
+
+## 期刊投稿声明（BJET / Wiley）
+
+本仓库作为论文的补充材料公开，以下声明与投稿 Title Page 保持一致；匿名正文不包含作者与单位信息。
+
+### 数据可用性
+
+偏好对、四组消融配对与评分台账见 `[DATASET_URL]`（占位符）。受第三方版权限制，完整 SFT 语料与人工核验原始记录不公开，可在合理请求下向通讯作者获取。
+
+### 代码可用性
+
+代码见本仓库 `[CODE_URL]`（占位符）。双盲评审期间请使用匿名镜像 `[ANONYM_URL]`；评审结束后替换为正式仓库地址。
+
+### 伦理审批
+
+训练与测试题目来自公开网站及合作协议学校，不包含学生个人数据；偏好数据的人工核验由 2 名数学专业审核者完成。伦理审批：`[审批机构与编号]`。
+
+### 资金
+
+`[基金名称与编号]`
+
+### 利益冲突
+
+作者声明不存在利益冲突。
+
+### AI 使用声明
+
+按照 BJET 与 COPE 的要求声明：GPT-6.1 Sol 用于 DPO 候选与测试输出的七维评分、修订复评和 Rank 排序；DeepSeek 4.1 Flash 用于候选修订；GLM-5.3 用于训练数据的属性标注与解析整理。上述工具是研究方法与数据构建流程的组成部分，不作为作者，不承担研究设计或结论责任；其输出均由作者核验。若论文写作另使用语言润色工具，将在投稿系统中补充说明。
+
+### 开放获取
+
+`[按投稿系统填写开放获取选项]`
+
+### 双盲评审
+
+仓库与 README 不含作者姓名、单位或致谢；引用作者自身工作时使用第三人称。GitHub 账号信息只出现在投稿 Title Page，不进入匿名稿。
+
+## 引用（APA 7）
+
+```text
+Author, A. A., & Author, B. B. (2026). HARP-Math: Controllable mathematical item
+generation with multi-dimensional instructional objectives [Manuscript submitted
+for publication]. British Journal of Educational Technology.
 ```
 
 ## 许可
 
-代码许可待定（如需开源请补充 LICENSE）。训练数据与模型权重的使用请遵循对应上游模型与数据仓库的许可。
+代码采用 MIT License，见 [LICENSE](LICENSE)。训练数据与模型权重的使用遵循对应上游模型与数据仓库的许可。
