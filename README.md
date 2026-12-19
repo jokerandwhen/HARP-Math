@@ -38,10 +38,10 @@ prompts/     全部提示词模板（中文 / English）
 | 候选池 | 5,482 / 5,482 / 5,450 个条件 | Qwen / Llama / Granite，每条件 5 个候选 |
 | 评测条件 | 120 组 | 100 组来自训练配置 + 20 组新增 |
 
-偏好数据、消融配对与评分台账见 Hugging Face：
+偏好数据、消融配对与评分台账见 Hugging Face（发布时替换为实际链接）：
 
 ```text
-https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
+[DATASET_URL]
 ```
 
 本仓库只含代码与 120 组评测条件（`eval/eval120_conditions.jsonl`），不含完整训练语料、人工核验记录与模型权重。

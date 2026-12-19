@@ -38,10 +38,10 @@ prompts/     All prompt templates (Chinese / English)
 | Candidate pools | 5,482 / 5,482 / 5,450 conditions | Qwen / Llama / Granite, five candidates each |
 | Evaluation conditions | 120 | 100 reused from training configurations + 20 new |
 
-Preference data, ablation pairs and score ledgers are available on Hugging Face:
+Preference data, ablation pairs and score ledgers are available on Hugging Face (replace with the actual link upon release):
 
 ```text
-https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
+[DATASET_URL]
 ```
 
 This repository ships code and the 120 evaluation conditions (`eval/eval120_conditions.jsonl`) only; it does not include the full training corpus, human-verification records, or model weights.
