@@ -1,0 +1,9 @@
+model_name_or_path: /path/to/models/granite-sft
+adapter_name_or_path: /path/to/outputs/granite_dpo/model
+template: granite3
+finetuning_type: lora
+export_dir: /path/to/models/granite-dpo
+export_size: 4
+export_device: cpu
+export_legacy_format: false
+trust_remote_code: true

@@ -1,0 +1,32 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.env
+
+# local outputs and caches
+outputs/
+runs/
+eval_v4/
+smoke/
+logs/
+*.log
+tb_logs/
+
+# data and model weights (hosted separately)
+data/
+models/
+cand_*/
+sft_last/
+sft_mix_v2/
+sft_reasoned_v2/
+dpo_baselines/
+final/
+台账_逐对/
+候选池_*.jsonl
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

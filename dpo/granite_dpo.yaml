@@ -1,0 +1,47 @@
+### Granite-3.3-8B-SFT 上的 DPO（1,500 对偏好对）
+model_name_or_path: /path/to/models/granite-sft
+trust_remote_code: true
+template: granite3
+stage: dpo
+do_train: true
+finetuning_type: lora
+lora_target: q_proj,k_proj,v_proj,o_proj
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+dataset_dir: /path/to/data/granite_dpo
+dataset: granite_dpo_train
+cutoff_len: 4096
+overwrite_cache: true
+pref_beta: 0.1
+pref_loss: sigmoid
+pref_ftx: 0.0
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 8
+learning_rate: 1.0e-06
+num_train_epochs: 1.0
+lr_scheduler_type: cosine
+warmup_ratio: 0.03
+weight_decay: 0.01
+max_grad_norm: 1.0
+optim: paged_adamw_8bit
+bf16: true
+tf32: true
+quantization_bit: 4
+quantization_method: bnb
+quantization_type: nf4
+double_quantization: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+flash_attn: sdpa
+logging_strategy: steps
+logging_steps: 5
+save_strategy: steps
+save_steps: 50
+save_total_limit: 1
+report_to: none
+ddp_timeout: 1800
+output_dir: /path/to/outputs/granite_dpo/model
+logging_dir: /path/to/outputs/granite_dpo/logs
+seed: 42

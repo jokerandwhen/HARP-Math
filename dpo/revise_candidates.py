@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""HVR-DPO 修订流程：选拒 → DeepSeek 4.1 Flash 修订 → GPT-6.1 Sol 复评 → 解析/答案核验。
+
+对应论文 3.5 节"协同修订与复核"：每轮修订后重新做七维评价，并单独核验解析与答案
+的正确性及其与题干的一致性；最多修订两轮。输出的修订稿 human 固定为"未核验"，
+人工核验（2 名审核者）由后续 `_export_1500.py` 或人工流程完成，脚本不代替人工。
+
+环境变量
+    CAND_SCORES     候选评分 JSONL（含 condition_id/candidate_idx/prompt/raw_output/C..U）
+    OUT             输出 revisions.jsonl，默认 revisions.jsonl
+    REVISE_API      DeepSeek 兼容接口，默认 https://api.deepseek.com/chat/completions
+    REVISE_MODEL    默认 deepseek-4.1-flash
+    REVISE_KEY      修订模型 Key
+    JUDGE_API_KEY / JUDGE_BASE_URL / JUDGE_MODEL / JUDGE_MAX_TOKENS  复评模型（同 eval_v4）
+    CONCURRENCY     并发条件数，默认 8
+    MAX_ROUNDS      最多修订轮数，默认 2
+    EXPECT          预期条件数，默认 1500（仅提示，不阻断）
+
+输出字段
+    {"condition_id", "text", "rescore": {C,K,D,D_actual,R,M,S,U,C_e,err,flags},
+     "answer_ok": bool, "analysis_ok": bool, "human": "未核验",
+     "rejected_idx", "rounds", "verification": "..."}
+"""
+import concurrent.futures as cf
+import json
+import os
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "eval"))
+from harp_checks import DIMS, atomic_jsonl, complete_output, load_records, pool_index, score_ok
+from eval_v4 import SYS as JUDGE_SYS, validate as validate_scores, with_d
+
+REVISE_API = os.environ.get("REVISE_API", "https://api.deepseek.com/chat/completions")
+REVISE_MODEL = os.environ.get("REVISE_MODEL", "deepseek-4.1-flash")
+REVISE_KEY = os.environ.get("REVISE_KEY", os.environ.get("DEEPSEEK_API_KEY", ""))
+KEY = os.environ.get("JUDGE_API_KEY", os.environ.get("DASHSCOPE_KEY", ""))
+URL = os.environ.get("JUDGE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
+MODEL = os.environ.get("JUDGE_MODEL", "gpt-6.1-sol")
+MAX_TOKENS = int(os.environ.get("JUDGE_MAX_TOKENS", "32768"))
+EXTRA_BODY = {"enable_thinking": True}
+EXTRA_BODY.update(json.loads(os.environ.get("JUDGE_EXTRA_BODY", "{}")))
+CONCURRENCY = int(os.environ.get("CONCURRENCY", "8"))
+MAX_ROUNDS = int(os.environ.get("MAX_ROUNDS", "2"))
+EXPECT = int(os.environ.get("EXPECT", "1500"))
+TYPE_RE = re.compile(r"一道高中数学\s*(选择题|填空题|解答题)")
+LOCK = threading.Lock()
+
+REVISE_SYS = """你是高中数学命题修订助手。请根据原命题条件和审核意见修订一道候选题。
+1. 保持目标知识点、难度、数学核心素养、MATH任务类别和题型要求不变；针对已指出的缺陷修改题干、条件、选项或设问，不自行降低要求。
+2. 优先保留原题中可用的数学对象与情境。补充遗漏的目标考查，修复数学错误、必要条件缺失或表意歧义；不能在原命题条件下可靠修复时，明确说明原因，不将未解决的题目标记为通过。
+3. 独立求解修订后的题目，检查全部相关小问、选项、定义域、边界和退化情形；选择题核对正确选项数量，并同步修订解析与最终答案。
+4. 题干、解析与答案须相互一致。不要仅改变答案而保留错误题干，也不要仅在解析中补充题目本身未要求的知识活动来冒充目标覆盖。
+5. 依次输出“题干：”“解析：”“答案：”；另列修改说明。不得将未经复核的版本自行标记为通过。"""
+
+VERIFY_SYS = """你是高中数学题目核验员。给定题干、解析、答案及命题条件，独立复算后只输出 JSON：
+{"answer_ok": true/false, "analysis_ok": true/false, "reason": "一句话依据"}
+answer_ok 判断最终答案是否正确且完整；analysis_ok 判断解析是否正确、是否与题干和答案一致。
+不要改写题目，不要输出 JSON 以外的文字。"""
+
+
+def chat(url, key, model, messages, max_tokens, extra=None, tries=3, timeout=1800):
+    body = {"model": model, "temperature": 0.0, "max_tokens": max_tokens, "messages": messages}
+    if extra:
+        body.update(extra)
+    last = None
+    for attempt in range(tries):
+        try:
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
+                                         headers={"Content-Type": "application/json",
+                                                  "Authorization": "Bearer " + key})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read())
+            message = data["choices"][0].get("message") or {}
+            return message.get("content") or "", message.get("reasoning_content") or ""
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            if attempt + 1 < tries:
+                time.sleep(min(4 * (attempt + 1), 20))
+    raise RuntimeError("API failed: %s" % last)
+
+
+def parse_json(text):
+    i, j = (text or "").find("{"), (text or "").rfind("}")
+    if i < 0 or j <= i:
+        return None
+    try:
+        obj = json.loads(text[i:j + 1])
+        return obj if isinstance(obj, dict) else None
+    except ValueError:
+        return None
+
+
+def eligible(row):
+    scores = {k: row.get(k) for k in DIMS}
+    if any(not score_ok(scores[k], k) for k in DIMS):
+        return False
+    if not any(scores[k] != 2 for k in DIMS):
+        return False
+    return row.get("valid") is not False and row.get("repairable") is not False
+
+
+def feedback(row):
+    parts = []
+    for k in DIMS:
+        if row.get(k) != 2:
+            parts.append("%s=%s" % (k, row.get(k)))
+    return "未达标维度：%s\n评审依据：%s\n缺陷说明：%s" % (
+        "、".join(parts), row.get("C_e") or "", row.get("err") or "")
+
+
+def revise(condition_id, prompt, type_req, targets, rejected, rounds):
+    """返回 (修订稿, 复评结果, answer_ok, analysis_ok, 说明, 轮数)；失败返回 None。"""
+    feedback_text = feedback(rejected)
+    text = rejected["raw_output"]
+    used = 0
+    for used in range(1, rounds + 1):
+        user = ("原命题条件：\n%s\n\n目标属性：\n%s\n\n原始候选完整输出：\n%s\n\n审核反馈：\n%s\n\n"
+                "请保持命题条件不变，修复已指出的问题，返回完整题干、解析答案及修改说明。"
+                % (prompt, json.dumps(targets, ensure_ascii=False), text, feedback_text))
+        content, _reasoning = chat(REVISE_API, REVISE_KEY, REVISE_MODEL,
+                                   [{"role": "system", "content": REVISE_SYS},
+                                    {"role": "user", "content": user}], 8192)
+        text = (content or "").strip()
+        if not complete_output(text):
+            feedback_text += "\n上一轮输出缺少完整题干/解析/答案，请按三段式重写。"
+            continue
+        body = json.dumps({"targets": targets, "type_requirement": type_req,
+                           "raw_output": text, "generation_truncated": False}, ensure_ascii=False)
+        judge, reasoning = chat(URL, KEY, MODEL,
+                                [{"role": "system", "content": JUDGE_SYS},
+                                 {"role": "user", "content": body}], MAX_TOKENS, EXTRA_BODY)
+        obj = parse_json(judge) or parse_json(reasoning)
+        ok, why = validate_scores(obj)
+        if not ok:
+            feedback_text += "\n复评输出无效：%s。" % why
+            continue
+        obj = with_d(obj, targets)
+        verify, vreason = chat(URL, KEY, MODEL,
+                               [{"role": "system", "content": VERIFY_SYS},
+                                {"role": "user", "content": body}], 2048, EXTRA_BODY)
+        v = parse_json(verify) or parse_json(vreason) or {}
+        answer_ok = v.get("answer_ok") is True
+        analysis_ok = v.get("analysis_ok") is True
+        if all(obj[k] == 2 for k in DIMS) and answer_ok and analysis_ok:
+            return text, obj, answer_ok, analysis_ok, "通过", used
+        feedback_text += "\n复评：%s；答案核验：%s；解析核验：%s。请继续修订。" % (
+            json.dumps({k: obj[k] for k in DIMS}, ensure_ascii=False), answer_ok, analysis_ok)
+    return None
+
+
+def work(cid, rows):
+    rejected = min(rows, key=lambda r: (sum(r[k] == 2 for k in DIMS), r["candidate_idx"]))
+    targets = rejected.get("targets") or {}
+    prompt = rejected.get("prompt") or ""
+    m = TYPE_RE.search(prompt)
+    if not targets or not m:
+        return cid, None
+    out = revise(cid, prompt, m.group(1), targets, rejected, MAX_ROUNDS)
+    if out is None:
+        return cid, None
+    text, rescore, answer_ok, analysis_ok, note, used = out
+    return cid, {"condition_id": cid, "text": text,
+                 "rescore": {k: rescore.get(k) for k in DIMS + ("D_actual", "C_e", "err", "flags")},
+                 "answer_ok": answer_ok, "analysis_ok": analysis_ok,
+                 "human": "未核验", "rejected_idx": rejected["candidate_idx"],
+                 "rounds": used, "verification": note}
+
+
+def main():
+    if not REVISE_KEY or not KEY:
+        sys.exit("缺少 REVISE_KEY / JUDGE_API_KEY")
+    src = os.environ.get("CAND_SCORES", "cand_scores.jsonl")
+    out_path = os.environ.get("OUT", "revisions.jsonl")
+    groups, _prompts = pool_index(load_records(src))
+    done = set()
+    if os.path.exists(out_path):
+        done = {r["condition_id"] for r in load_records(out_path)}
+    todo = []
+    for cid, candidates in sorted(groups.items()):
+        rows = [r for r in candidates.values() if eligible(r)]
+        if len(candidates) != 5 or not rows:
+            continue
+        if cid not in done:
+            todo.append((cid, rows))
+    print("条件池 %d，待修订 %d，已完成 %d" % (len(groups), len(todo), len(done)), flush=True)
+
+    results = {}
+    with cf.ThreadPoolExecutor(max_workers=CONCURRENCY) as ex:
+        futures = [ex.submit(work, cid, rows) for cid, rows in todo]
+        for fut in cf.as_completed(futures):
+            cid, rec = fut.result()
+            if rec:
+                with LOCK:
+                    results[cid] = rec
+                print("OK", cid, flush=True)
+    all_rows = [rec for rec in results.values()]
+    if done:
+        all_rows += [r for r in load_records(out_path) if r["condition_id"] in done]
+    atomic_jsonl(out_path, sorted(all_rows, key=lambda r: r["condition_id"]))
+    print("写出 %d 条修订稿 -> %s" % (len(all_rows), out_path))
+    if len(all_rows) != EXPECT:
+        print("提示：%d 条，论文预算是 %d；未通过两轮修订的条件需要人工处理，"
+              "不得把它们直接标为已核验。" % (len(all_rows), EXPECT))
+
+
+if __name__ == "__main__":
+    main()

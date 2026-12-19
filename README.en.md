@@ -1,0 +1,214 @@
+# HARP-Math: Controllable Mathematical Item Generation with Multi-dimensional Instructional Objectives
+
+English | [中文](README.md)
+
+HARP-Math is a two-stage framework for generating Chinese high-school mathematics items under multi-dimensional instructional requirements. **RAJ-SFT** (Rationale-Augmented Joint Supervised Fine-Tuning) jointly learns "instructional conditions → item + rationale + answer" and "item → rationale + answer". **HVR-DPO** (Habitual-defect-guided Revision DPO) then pairs the original defective candidate with a verified revision under the same condition and applies standard DPO. Item quality is measured along seven dimensions: knowledge coverage (K), difficulty match (D), core-competency match (R), MATH task-category match (M), mathematical correctness (C), condition sufficiency (S), and clarity (U).
+
+This repository contains SFT/DPO configurations and launch scripts for three backbones (Qwen3-8B, Llama-3.1-8B, Granite-3.3-8B), preference-data construction, four ablation baselines, vLLM generation, seven-dimensional evaluation, and the data-revision ledger scripts. Training corpora and model weights are not included; see [Data](#data).
+
+## Main results
+
+Seven-dimensional weighted criterion-satisfaction index W (0–100):
+
+| Backbone | Base | RAJ-SFT | HVR-DPO |
+|---|---|---|---|
+| Qwen3-8B | 33.67 | 76.67 | **79.50** |
+| Llama-3.1-8B | 9.50 | 53.08 | **58.00** |
+| Granite-3.3-8B | 46.33 | 54.25 | **56.17** |
+
+## Repository layout
+
+```
+sft/         RAJ-SFT configs, launch scripts, data builders (incl. Prop / Joint-noana)
+dpo/         HVR-DPO configs, candidate generation, revision pipeline, pair builders, Rank
+baselines/   Random / Rank / SimPO / Chosen-only ablations
+eval/        120 evaluation conditions, vLLM generation, seven-dimensional scoring
+export/      LoRA merge/export configs (SFT / DPO / four baselines)
+ledger/      Data revision and per-pair ledger scripts
+prompts/     All prompt templates (Chinese / English)
+```
+
+## Data
+
+| Data | Size | Notes |
+|---|---|---|
+| RAJ-SFT training set | 25,021 records | 12,510 generation + 12,511 solving |
+| RAJ-SFT validation set | 2,110 records | 1,055 + 1,055 |
+| Preference pairs per backbone | 1,500 pairs | rejected: original defective candidate; chosen: verified revision |
+| Candidate pools | 5,482 / 5,482 / 5,450 conditions | Qwen / Llama / Granite, five candidates each |
+| Evaluation conditions | 120 | 100 reused from training configurations + 20 new |
+
+Preference data, ablation pairs and score ledgers are available on Hugging Face:
+
+```text
+https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
+```
+
+This repository ships code and the 120 evaluation conditions (`eval/eval120_conditions.jsonl`) only; it does not include the full training corpus, human-verification records, or model weights.
+
+## Environment
+
+- Python 3.10+, PyTorch, CUDA
+- [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory) for SFT / DPO / export
+- vLLM for candidate and test generation
+- `openpyxl` for ledger XLSX export (only `ledger/`)
+
+```bash
+pip install -r requirements.txt
+```
+
+## Quick start
+
+All `/path/to/...` and `C:\path\to\HARP` strings in the YAML files are placeholders. Replace them with real paths and register the dataset files in LLaMA-Factory's `dataset_info.json` format.
+
+### 1. SFT (RAJ-SFT)
+
+```bash
+bash sft/run_qwen_sft.sh run      # train and export
+bash sft/run_llama_sft.sh run
+bash sft/run_granite_sft.sh run
+```
+
+Two controls from Section 5.1:
+
+```bash
+python sft/build_ablation_sets.py --src /path/to/sft_mix --out /path/to/ablations
+bash sft/run_prop.sh run
+bash sft/run_joint_noana.sh run
+```
+
+### 2. Generate DPO candidates
+
+```bash
+bash dpo/run_gen_candidates.sh qwen      # five candidates, temperatures 0.70–1.10
+bash dpo/run_gen_candidates.sh granite   # five candidates, all at 0.70
+```
+
+### 3. Revision and re-scoring
+
+```bash
+export REVISE_KEY=... JUDGE_API_KEY=...
+python dpo/revise_candidates.py          # select → revise → re-score + rationale/answer check, up to two rounds
+```
+
+The script writes revisions with `human="未核验"` (unverified). Human verification by two reviewers is enforced later at export time; the script never fabricates approvals.
+
+### 4. Build the final 1,500 pairs
+
+```bash
+CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
+  python dpo/build_final_pairs.py
+```
+
+Retention criteria: the rejected text is the original candidate verbatim; the chosen revision has all seven dimensions at 2, correct rationale and answer, and passed human verification recorded by two reviewers. The script fails rather than writing fewer than 1,500 pairs.
+
+### 5. DPO and ablations
+
+```bash
+bash dpo/run_qwen_dpo.sh run
+bash dpo/run_qwen_dpo.sh export
+bash baselines/run_random.sh run && bash baselines/run_random.sh export
+```
+
+All four ablations use exactly the same 1,500 conditions as the main method: Random samples two candidates under the same condition with a random direction; Rank takes the 1st vs. 5th candidate from the seven-dimensional ranking; SimPO reuses the main pairs; Chosen-only continues SFT on chosen responses only.
+
+### 6. Evaluation
+
+```bash
+# Generate one item per condition (temperature 0.80, up to 4,096 new tokens)
+python eval/gen_vllm.py --model /path/to/model \
+  --conditions eval/eval120_conditions.jsonl --out runs/qwen_dpo_120.jsonl \
+  --num-candidates 1 --temperature 0.80 --max-new-tokens 4096 --limit 120
+
+# Seven-dimensional scoring (gpt-6.1-sol, 32,768 output budget, reasoning on by default)
+python eval/eval_v4.py --input runs/qwen_dpo_120.jsonl --name qwen_dpo
+```
+
+The judge request follows Appendix A.4 (`targets` + `type_requirement` + `raw_output` + `generation_truncated`). Scoring rules: [prompts/en/a7_evaluation.md](prompts/en/a7_evaluation.md) and [prompts/zh/a7_evaluation.md](prompts/zh/a7_evaluation.md).
+
+## Data formats
+
+### SFT (sharegpt)
+
+```json
+{
+  "id": "15366::generation",
+  "messages": [
+    {"role": "user", "content": "请为我生成一道高中数学填空题……数学核心素养：……”"},
+    {"role": "assistant", "content": "题干：…\n解析：…\n答案：0\n【命题结束】"}
+  ]
+}
+```
+
+For solving records, the assistant output contains only the rationale and answer, terminated by `【解答结束】`.
+
+### DPO (sharegpt ranking)
+
+```json
+{
+  "conversations": [{"from": "human", "value": "命题条件……"}],
+  "chosen":   {"from": "gpt", "value": "题干：…\n解析：…\n答案：…"},
+  "rejected": {"from": "gpt", "value": "原始缺陷候选全文"}
+}
+```
+
+## Seven dimensions and W
+
+All rates use the 120 conditions as the denominator; only score 2 counts as satisfied:
+
+```text
+P_d = 100 / n * Σ 1(s_i,d = 2)
+W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
+```
+
+`null` means undecidable and does not count as satisfied; generation failures remain in the denominator. D is deterministically derived from the gap between `D_actual` and target difficulty `targets.D` (same level 2, one level apart 1, two or more levels apart 0).
+
+## Training configuration (Appendix B.1)
+
+| Setting | RAJ-SFT | HVR-DPO |
+|---|---|---|
+| Quantization / compute | 4-bit NF4 / BF16 | 4-bit NF4 / BF16 |
+| LoRA | q,k,v,o; r=16, α=32, dropout 0.05 | same |
+| Sequence length | 4,096 | 4,096 |
+| Per-device batch / grad accumulation | 1 / 16 | 1 / 8 |
+| Learning rate / epochs | 1e-5 / 1 | 1e-6 / 1 |
+| Schedule / warmup | cosine / 0.05 | cosine / 0.03 |
+| Optimizer / weight decay | paged_adamw_8bit / 0.01 | same |
+| Max grad norm / seed | 1.0 / 42 | 1.0 / 42 |
+| Objective | cross-entropy on targets | standard DPO (sigmoid), β=0.1 |
+
+## Prompts
+
+| File | Purpose | Used by |
+|---|---|---|
+| [A.1 Item generation](prompts/en/a1_generation.md) | Generate item, rationale and answer from conditions | SFT data, `eval/gen_vllm.py` |
+| [A.2 Solving](prompts/en/a2_solve.md) | Generate rationale and answer from a full item | SFT data |
+| [A.3 Candidate review](prompts/en/a3_candidate_review.md) | Seven-dimensional scoring and defect feedback | DPO candidate scoring |
+| [A.5 Revision](prompts/en/a5_revision.md) | Revise a candidate from feedback | `dpo/revise_candidates.py` |
+| [A.6 Training-item checks](prompts/en/a6_data_check.md) | Item check, rationale completion, revision review | SFT data preparation |
+| [A.7 Test evaluation](prompts/en/a7_evaluation.md) | Seven-dimensional scoring of test outputs | `eval/eval_v4.py` |
+
+Chinese versions are under [prompts/zh/](prompts/zh/).
+
+## Reproduction notes
+
+- API keys are read from environment variables; no secrets are stored in this repository. Server accounts and local paths have been sanitized.
+- Paths and dataset names in configs must be adapted to your machine.
+- `ledger/` contains intermediate scripts for data revision. Its input is the historical 1,501-row ledger; `_export_1500.py` trims it to 1,500 and validates every row.
+- `dpo/build_pairs_qwen.py` and `dpo/build_dpo_pairs_legacy.py` are legacy scripts kept for reproducing early batches; the final data comes from `dpo/build_final_pairs.py`.
+- Main results rely on LLM judging without independent human verification of test outputs; difficulty and competency judgments may be biased.
+
+## Citation
+
+```bibtex
+@article{harpm2026,
+  title   = {HARP-Math: Controllable Mathematical Item Generation with Multi-dimensional Instructional Objectives},
+  author  = {[Authors]},
+  journal = {[Venue]},
+  year    = {2026}
+}
+```
+
+## License
+
+Code license TBD (add a LICENSE file if you plan to open-source it). The use of training data and model weights is subject to the licenses of the corresponding upstream models and data repositories.

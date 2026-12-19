@@ -1,0 +1,10 @@
+### 把 Qwen3-8B-SFT 的 DPO LoRA 合并成完整模型（供 vLLM 推理）
+### 用法：llamafactory-cli export export_qwen_dpo.yaml
+model_name_or_path: /path/to/models/qwen3-8b-sft-mixv2
+adapter_name_or_path: /path/to/harp-math/outputs/dpo_qwen3_20261112/model
+template: qwen
+finetuning_type: lora
+export_dir: /path/to/models/qwen3-8b-sft-dpo-1500
+export_size: 4
+export_device: cpu
+export_legacy_format: false

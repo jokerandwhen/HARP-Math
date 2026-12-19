@@ -1,0 +1,45 @@
+### 基线 B2：只用 1,500 对的正例做 SFT（数据质量对照）
+model_name_or_path: /path/to/models/qwen3-8b-sft-mixv2
+trust_remote_code: true
+template: qwen
+stage: sft
+do_train: true
+finetuning_type: lora
+lora_target: q_proj,k_proj,v_proj,o_proj
+lora_rank: 16
+lora_alpha: 32
+lora_dropout: 0.05
+dataset_dir: /path/to/harp-math/outputs/baselines/chosen_only/data
+dataset: chosen_only_1500
+cutoff_len: 4096
+overwrite_cache: true
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 8
+learning_rate: 1.0e-05
+num_train_epochs: 1.0
+lr_scheduler_type: cosine
+warmup_ratio: 0.05
+weight_decay: 0.01
+max_grad_norm: 1.0
+optim: paged_adamw_8bit
+bf16: true
+tf32: true
+quantization_bit: 4
+quantization_method: bnb
+quantization_type: nf4
+double_quantization: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+flash_attn: sdpa
+logging_strategy: steps
+logging_steps: 5
+save_strategy: steps
+save_steps: 50
+save_total_limit: 1
+save_only_model: false
+report_to: none
+ddp_timeout: 1800
+output_dir: /path/to/harp-math/outputs/baselines/chosen_only/model
+logging_dir: /path/to/harp-math/outputs/baselines/chosen_only/logs
+seed: 42

@@ -1,0 +1,8 @@
+model_name_or_path: /path/to/models/qwen3-8b-sft-mixv2
+adapter_name_or_path: /path/to/harp-math/outputs/baselines/chosen_only/model
+template: qwen
+finetuning_type: lora
+export_dir: /path/to/models/qwen3-8b-baseline-chosen
+export_size: 4
+export_device: cpu
+export_legacy_format: false

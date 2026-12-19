@@ -1,0 +1,8 @@
+model_name_or_path: /path/to/models/granite-3.3-8b-base
+adapter_name_or_path: /path/to/harp-math/outputs/granite_sft/model
+template: granite3
+finetuning_type: lora
+export_dir: /path/to/models/granite-sft
+export_size: 4
+export_device: cpu
+export_legacy_format: false

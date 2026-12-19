@@ -1,0 +1,214 @@
+# HARP-Math：面向多维教学目标的可控数学命题
+
+[English](README.en.md) | 中文
+
+HARP-Math 是一个面向中国高中数学的两阶段命题框架：先用 **RAJ-SFT**（解析增强的命题与解题联合监督微调）学习「教学条件 → 题目 + 解析 + 答案」与「题目 → 解析 + 答案」，再用 **HVR-DPO**（基于缺陷修订的偏好优化）把同一条件下的原始缺陷版本与合格修订版本配对，做标准 DPO。题目质量由七维评价体系衡量：知识点覆盖（K）、难度匹配（D）、数学核心素养匹配（R）、MATH 任务类别匹配（M）、数学正确性（C）、条件充分性（S）、题意明确性（U）。
+
+本仓库包含三个骨干（Qwen3-8B、Llama-3.1-8B、Granite-3.3-8B）的 SFT / DPO 配置与启动脚本、偏好数据构建、四组消融基线、vLLM 生成、七维评测，以及数据修订台账脚本。训练数据与模型权重不在此仓库，见 [数据](#数据)。
+
+## 主要结果
+
+七维加权达标指数 W（0–100）：
+
+| 骨干 | Base | RAJ-SFT | HVR-DPO |
+|---|---|---|---|
+| Qwen3-8B | 33.67 | 76.67 | **79.50** |
+| Llama-3.1-8B | 9.50 | 53.08 | **58.00** |
+| Granite-3.3-8B | 46.33 | 54.25 | **56.17** |
+
+## 仓库结构
+
+```
+sft/         RAJ-SFT 配置、启动脚本、数据构建（含 Prop / Joint-noana 对照）
+dpo/         HVR-DPO 配置、候选生成、修订流程、偏好对构建、Rank 基线
+baselines/   Random / Rank / SimPO / Chosen-only 四组消融
+eval/        120 组评测条件、vLLM 生成、七维评测
+export/      LoRA 合并导出配置（SFT / DPO / 四组基线）
+ledger/      数据修订与逐对台账脚本（C 维度纠偏、复评、裁剪导出）
+prompts/     全部提示词模板（中文 / English）
+```
+
+## 数据
+
+| 数据 | 规模 | 说明 |
+|---|---|---|
+| RAJ-SFT 训练集 | 25,021 条 | 12,510 条条件命题 + 12,511 条数学解题 |
+| RAJ-SFT 验证集 | 2,110 条 | 1,055 + 1,055 |
+| 每个骨干的偏好对 | 1,500 对 | rejected 为原始缺陷候选，chosen 为通过验收的修订稿 |
+| 候选池 | 5,482 / 5,482 / 5,450 个条件 | Qwen / Llama / Granite，每条件 5 个候选 |
+| 评测条件 | 120 组 | 100 组来自训练配置 + 20 组新增 |
+
+偏好数据、消融配对与评分台账见 Hugging Face：
+
+```text
+https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
+```
+
+本仓库只含代码与 120 组评测条件（`eval/eval120_conditions.jsonl`），不含完整训练语料、人工核验记录与模型权重。
+
+## 环境
+
+- Python 3.10+，PyTorch，CUDA
+- [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory)（SFT / DPO / export）
+- vLLM（候选与测试生成）
+- `openpyxl`（台账 xlsx 导出，仅 `ledger/` 需要）
+
+```bash
+pip install -r requirements.txt
+```
+
+## 快速开始
+
+所有 YAML 中的 `/path/to/...` 与 `C:\path\to\HARP` 都是占位符，运行前改成实际路径；`dataset_info.json` 需按 LLaMA-Factory 格式登记数据文件。
+
+### 1. SFT（RAJ-SFT）
+
+```bash
+bash sft/run_qwen_sft.sh run      # 训练 + 导出
+bash sft/run_llama_sft.sh run
+bash sft/run_granite_sft.sh run
+```
+
+论文 5.1 的两组对照：
+
+```bash
+python sft/build_ablation_sets.py --src /path/to/sft_mix --out /path/to/ablations
+bash sft/run_prop.sh run
+bash sft/run_joint_noana.sh run
+```
+
+### 2. 生成 DPO 候选
+
+```bash
+bash dpo/run_gen_candidates.sh qwen      # 5 个候选，温度 0.70–1.10
+bash dpo/run_gen_candidates.sh granite   # 5 个候选，温度均 0.70
+```
+
+### 3. 修订与复评
+
+```bash
+export REVISE_KEY=... JUDGE_API_KEY=...
+python dpo/revise_candidates.py          # 选拒 → 修订 → 七维复评 + 解析/答案核验（最多两轮）
+```
+
+脚本只输出 `human="未核验"` 的修订稿；两名审核者的人工核验由后续导出步骤校验，脚本不代替人工。
+
+### 4. 构建最终 1,500 对
+
+```bash
+CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
+  python dpo/build_final_pairs.py
+```
+
+保留标准：rejected 逐字保留原始候选；chosen 七维全 2、解析与答案正确、人工核验通过且记录 2 名审核者。不足 1,500 对时脚本报错，不写出文件。
+
+### 5. DPO 与消融
+
+```bash
+bash dpo/run_qwen_dpo.sh run
+bash dpo/run_qwen_dpo.sh export
+bash baselines/run_random.sh run && bash baselines/run_random.sh export
+```
+
+四组消融与主方法使用完全相同的 1,500 个条件：Random 同条件随机两候选并随机方向；Rank 取七维排序第 1 名 vs 第 5 名；SimPO 复用主方法配对；Chosen-only 只用 chosen 继续 SFT。
+
+### 6. 评测
+
+```bash
+# 生成 120 组条件下的题目（温度 0.80、最大新增 4,096）
+python eval/gen_vllm.py --model /path/to/model \
+  --conditions eval/eval120_conditions.jsonl --out runs/qwen_dpo_120.jsonl \
+  --num-candidates 1 --temperature 0.80 --max-new-tokens 4096 --limit 120
+
+# 七维评分（gpt-6.1-sol，32,768 输出预算，默认开启推理）
+python eval/eval_v4.py --input runs/qwen_dpo_120.jsonl --name qwen_dpo
+```
+
+评测请求体遵循论文附录 A.4（`targets` + `type_requirement` + `raw_output` + `generation_truncated`），评分规则见 [prompts/zh/a7_evaluation.md](prompts/zh/a7_evaluation.md) 与 [prompts/en/a7_evaluation.md](prompts/en/a7_evaluation.md)。
+
+## 数据格式
+
+### SFT（sharegpt）
+
+```json
+{
+  "id": "15366::generation",
+  "messages": [
+    {"role": "user", "content": "请为我生成一道高中数学填空题……数学核心素养：……”"},
+    {"role": "assistant", "content": "题干：…\n解析：…\n答案：0\n【命题结束】"}
+  ]
+}
+```
+
+解题任务的 assistant 只含「解析 + 答案」，以 `【解答结束】` 结尾。
+
+### DPO（sharegpt ranking）
+
+```json
+{
+  "conversations": [{"from": "human", "value": "命题条件……"}],
+  "chosen":   {"from": "gpt", "value": "题干：…\n解析：…\n答案：…"},
+  "rejected": {"from": "gpt", "value": "原始缺陷候选全文"}
+}
+```
+
+## 七维评分与 W
+
+各维以全部 120 组条件为分母，仅 2 分计入达标数：
+
+```text
+P_d = 100 / n * Σ 1(s_i,d = 2)
+W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
+```
+
+`null` 表示无法判定，不计入达标数；生成失败同样保留在分母中。D 由 `D_actual` 与目标难度 `targets.D` 的档位差确定性换算（同档 2、差一档 1、差至少两档 0）。
+
+## 训练配置（论文附录 B.1）
+
+| 配置 | RAJ-SFT | HVR-DPO |
+|---|---|---|
+| 量化 / 计算精度 | 4-bit NF4 / BF16 | 4-bit NF4 / BF16 |
+| LoRA | q,k,v,o；r=16，α=32，dropout 0.05 | 同左 |
+| 序列长度 | 4,096 | 4,096 |
+| 每设备批量 / 梯度累积 | 1 / 16 | 1 / 8 |
+| 学习率 / 轮数 | 1e-5 / 1 | 1e-6 / 1 |
+| 调度 / 预热 | cosine / 0.05 | cosine / 0.03 |
+| 优化器 / 权重衰减 | paged_adamw_8bit / 0.01 | 同左 |
+| 最大梯度范数 / 种子 | 1.0 / 42 | 1.0 / 42 |
+| 训练目标 | 目标输出交叉熵 | 标准 DPO（sigmoid），β=0.1 |
+
+## 提示词
+
+| 文件 | 用途 | 对应代码 |
+|---|---|---|
+| [A.1 条件命题](prompts/zh/a1_generation.md) | 由教学条件生成题干、解析与答案 | SFT 数据、`eval/gen_vllm.py` |
+| [A.2 数学解题](prompts/zh/a2_solve.md) | 由完整题目生成解析与答案 | SFT 数据 |
+| [A.3 候选评价](prompts/zh/a3_candidate_review.md) | 七维评分与缺陷反馈 | DPO 候选评价 |
+| [A.5 候选修订](prompts/zh/a5_revision.md) | 根据反馈修订候选 | `dpo/revise_candidates.py` |
+| [A.6 训练题检查](prompts/zh/a6_data_check.md) | 题干检查、解析补全、修订复核 | SFT 数据整理 |
+| [A.7 测试评审](prompts/zh/a7_evaluation.md) | 120 组条件的七维评审 | `eval/eval_v4.py` |
+
+英文版见 [prompts/en/](prompts/en/)。
+
+## 复现说明
+
+- 所有 API Key 通过环境变量传入，仓库不含密钥；服务器账号与本地路径已脱敏。
+- 配置文件中的路径、数据集名称需按实际机器修改。
+- `ledger/` 是数据修订的中间过程脚本，输入为历史 1,501 条台账；最终发布数据用 `_export_1500.py` 裁剪并逐条验收。
+- `dpo/build_pairs_qwen.py`、`dpo/build_dpo_pairs_legacy.py` 是历史脚本，仅用于复现早期批次，最终数据以 `dpo/build_final_pairs.py` 为准。
+- 主实验评分由大语言模型完成，测试输出未做独立人工复核；难度与素养维度的判断可能存在偏差。
+
+## 引用
+
+```bibtex
+@article{harpm2026,
+  title   = {HARP-Math: Controllable Mathematical Item Generation with Multi-dimensional Instructional Objectives},
+  author  = {[Authors]},
+  journal = {[Venue]},
+  year    = {2026}
+}
+```
+
+## 许可
+
+代码许可待定（如需开源请补充 LICENSE）。训练数据与模型权重的使用请遵循对应上游模型与数据仓库的许可。
