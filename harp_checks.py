@@ -60,6 +60,24 @@ def score_ok(value, dimension):
     return type(value) is int and value in ((0, 2) if dimension in ("C", "S", "U") else (0, 1, 2))
 
 
+def candidate_eligible(row):
+    """Shared eligibility used by revision and final pair construction.
+
+    A candidate can be selected as rejected only when it is valid, explicitly
+    marked as repairable, all seven scores are determinable, and at least one
+    dimension is below 2. Requiring repairable=True keeps the two stages from
+    choosing different source candidates.
+    """
+    scores = {k: row.get(k) for k in DIMS}
+    if any(not score_ok(scores[k], k) for k in DIMS):
+        return False
+    if not any(scores[k] != 2 for k in DIMS):
+        return False
+    if row.get("valid") is False:
+        return False
+    return row.get("repairable") is True
+
+
 def prompt_of(pair):
     messages = pair.get("conversations") or []
     if not messages or not isinstance(messages[0].get("value"), str) or not messages[0]["value"].strip():

@@ -40,10 +40,10 @@ prompts/     全部提示词模板（中文 / English）
 | 候选池 | 5,482 / 5,482 / 5,450 个条件 | Qwen / Llama / Granite，每条件 5 个候选 |
 | 评测条件 | 120 组 | 100 组来自训练配置 + 20 组新增 |
 
-偏好数据、消融配对与评分台账见 Hugging Face（发布时替换为实际链接）：
+偏好数据、消融配对与评分台账已发布于 Hugging Face：
 
 ```text
-[DATASET_URL]
+https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 ```
 
 本仓库只含代码与 120 组评测条件（`eval/eval120_conditions.jsonl`），不含完整训练语料、人工核验记录与模型权重。
@@ -86,16 +86,26 @@ bash dpo/run_gen_candidates.sh qwen      # 5 个候选，温度 0.70–1.10
 bash dpo/run_gen_candidates.sh granite   # 5 个候选，温度均 0.70
 ```
 
-### 3. 修订与复评
+### 3. 候选七维评分（生成 `valid` / `repairable`）
+
+```bash
+CAND_RAW=cand_raw.jsonl OUT=cand_scores.jsonl python dpo/score_candidates.py
+```
+
+评分采用 A.3 评审提示，并额外要求 `valid`（输出是否完整可评）与 `repairable`（保持目标属性不变时是否可修订）两个字段；后续修订与最终构对共用同一筛选函数，避免选到不同候选。失败项写入 `cand_scores.jsonl.failed.jsonl`，重跑自动续做。
+
+### 4. 修订与复评
 
 ```bash
 export REVISE_KEY=... JUDGE_API_KEY=...
 python dpo/revise_candidates.py          # 选拒 → 修订 → 七维复评 + 解析/答案核验（最多两轮）
 ```
 
+每条修订完成即追加落盘，单条异常不影响同批结果；复评的技术失败单独重试，不消耗内容修订轮数；断点续跑会校验规则指纹与输入指纹。失败条件写入 `revisions.jsonl.failed.jsonl`，下次重试。
+
 脚本只输出 `human="未核验"` 的修订稿；两名审核者的人工核验由后续导出步骤校验，脚本不代替人工。
 
-### 4. 构建最终 1,500 对
+### 5. 构建最终 1,500 对
 
 ```bash
 CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
@@ -104,7 +114,7 @@ CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
 
 保留标准：rejected 逐字保留原始候选；chosen 七维全 2、解析与答案正确、人工核验通过且记录 2 名审核者。不足 1,500 对时脚本报错，不写出文件。
 
-### 5. DPO 与消融
+### 6. DPO 与消融
 
 ```bash
 bash dpo/run_qwen_dpo.sh run
@@ -114,7 +124,7 @@ bash baselines/run_random.sh run && bash baselines/run_random.sh export
 
 四组消融与主方法使用完全相同的 1,500 个条件：Random 同条件随机两候选并随机方向；Rank 取七维排序第 1 名 vs 第 5 名；SimPO 复用主方法配对；Chosen-only 只用 chosen 继续 SFT。
 
-### 6. 评测
+### 7. 评测
 
 ```bash
 # 生成 120 组条件下的题目（温度 0.80、最大新增 4,096）
@@ -153,6 +163,21 @@ python eval/eval_v4.py --input runs/qwen_dpo_120.jsonl --name qwen_dpo
   "rejected": {"from": "gpt", "value": "原始缺陷候选全文"}
 }
 ```
+
+### 候选评分（cand_scores.jsonl）
+
+```json
+{
+  "condition_id": "…", "candidate_idx": 0,
+  "prompt": "命题条件……", "raw_output": "候选全文",
+  "targets": {"K": ["…"], "D": "L2", "R": ["…"], "M": ["…"]},
+  "C": 2, "K": 1, "D": 2, "D_actual": "L2", "R": 2, "M": 2, "S": 2, "U": 2,
+  "C_e": "核验依据", "err": "K：…", "flags": [],
+  "valid": true, "repairable": true
+}
+```
+
+`valid` 与 `repairable` 由 `dpo/score_candidates.py` 生成；`build_final_pairs.py` 与 `revise_candidates.py` 都要求 `repairable=true` 才会把候选当作可修订对象。
 
 ## 七维评分与 W
 
@@ -195,6 +220,7 @@ W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
 ## 复现说明
 
 - 所有 API Key 通过环境变量传入，仓库不含密钥；服务器账号与本地路径已脱敏。
+- 候选评分（`dpo/score_candidates.py`）、修订（`dpo/revise_candidates.py`）与最终构对（`dpo/build_final_pairs.py`）共用 `harp_checks.candidate_eligible`，统一要求 `valid` 且 `repairable=true`；失败项分别写入 `*.failed.jsonl`，重跑自动续做。
 - 配置文件中的路径、数据集名称需按实际机器修改。
 - `ledger/` 是数据修订的中间过程脚本，输入为历史 1,501 条台账；最终发布数据用 `_export_1500.py` 裁剪并逐条验收。
 - `dpo/build_pairs_qwen.py`、`dpo/build_dpo_pairs_legacy.py` 是历史脚本，仅用于复现早期批次，最终数据以 `dpo/build_final_pairs.py` 为准。
@@ -216,11 +242,13 @@ W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
 
 ### 数据可用性
 
-偏好对、四组消融配对与评分台账见 `[DATASET_URL]`（占位符）。受第三方版权限制，完整 SFT 语料与人工核验原始记录不公开，可在合理请求下向通讯作者获取。
+偏好对、四组消融配对与评分台账已发布于 Hugging Face：
+`https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500`。
+受第三方版权限制，完整 SFT 语料与人工核验原始记录不在公开仓库中，可在合理请求下向通讯作者获取；本仓库不包含这两类数据。
 
 ### 代码可用性
 
-代码见本仓库 `[CODE_URL]`（占位符）。双盲评审期间请使用匿名镜像 `[ANONYM_URL]`；评审结束后替换为正式仓库地址。
+代码见本仓库：`https://github.com/jokerandwhen/HARP-Math`。双盲评审期间请使用匿名镜像 `[ANONYM_URL]`（投稿时填写）；评审结束后以正式仓库地址为准。
 
 ### 伦理审批
 

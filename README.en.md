@@ -40,10 +40,10 @@ prompts/     All prompt templates (Chinese / English)
 | Candidate pools | 5,482 / 5,482 / 5,450 conditions | Qwen / Llama / Granite, five candidates each |
 | Evaluation conditions | 120 | 100 reused from training configurations + 20 new |
 
-Preference data, ablation pairs and score ledgers are available on Hugging Face (replace with the actual link upon release):
+Preference data, ablation pairs and score ledgers are published on Hugging Face:
 
 ```text
-[DATASET_URL]
+https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 ```
 
 This repository ships code and the 120 evaluation conditions (`eval/eval120_conditions.jsonl`) only; it does not include the full training corpus, human-verification records, or model weights.
@@ -86,16 +86,26 @@ bash dpo/run_gen_candidates.sh qwen      # five candidates, temperatures 0.70–
 bash dpo/run_gen_candidates.sh granite   # five candidates, all at 0.70
 ```
 
-### 3. Revision and re-scoring
+### 3. Score candidates (produce `valid` / `repairable`)
+
+```bash
+CAND_RAW=cand_raw.jsonl OUT=cand_scores.jsonl python dpo/score_candidates.py
+```
+
+Scoring follows the A.3 review prompt and additionally requires `valid` (whether the output is complete and scorable) and `repairable` (whether it can be revised without changing the target attributes). Revision and final pair construction share the same eligibility function, so they cannot pick different source candidates. Failed items go to `cand_scores.jsonl.failed.jsonl` and are retried on the next run.
+
+### 4. Revision and re-scoring
 
 ```bash
 export REVISE_KEY=... JUDGE_API_KEY=...
 python dpo/revise_candidates.py          # select → revise → re-score + rationale/answer check, up to two rounds
 ```
 
+Each successful revision is appended immediately, so one failing condition cannot discard the rest of the batch. Technical scoring failures are retried separately and do not consume a content-revision round. Resume checks both a rule fingerprint and an input fingerprint; failed conditions go to `revisions.jsonl.failed.jsonl` and are retried.
+
 The script writes revisions with `human="未核验"` (unverified). Human verification by two reviewers is enforced later at export time; the script never fabricates approvals.
 
-### 4. Build the final 1,500 pairs
+### 5. Build the final 1,500 pairs
 
 ```bash
 CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
@@ -104,7 +114,7 @@ CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
 
 Retention criteria: the rejected text is the original candidate verbatim; the chosen revision has all seven dimensions at 2, correct rationale and answer, and passed human verification recorded by two reviewers. The script fails rather than writing fewer than 1,500 pairs.
 
-### 5. DPO and ablations
+### 6. DPO and ablations
 
 ```bash
 bash dpo/run_qwen_dpo.sh run
@@ -114,7 +124,7 @@ bash baselines/run_random.sh run && bash baselines/run_random.sh export
 
 All four ablations use exactly the same 1,500 conditions as the main method: Random samples two candidates under the same condition with a random direction; Rank takes the 1st vs. 5th candidate from the seven-dimensional ranking; SimPO reuses the main pairs; Chosen-only continues SFT on chosen responses only.
 
-### 6. Evaluation
+### 7. Evaluation
 
 ```bash
 # Generate one item per condition (temperature 0.80, up to 4,096 new tokens)
@@ -153,6 +163,21 @@ For solving records, the assistant output contains only the rationale and answer
   "rejected": {"from": "gpt", "value": "原始缺陷候选全文"}
 }
 ```
+
+### Candidate scores (cand_scores.jsonl)
+
+```json
+{
+  "condition_id": "…", "candidate_idx": 0,
+  "prompt": "命题条件……", "raw_output": "候选全文",
+  "targets": {"K": ["…"], "D": "L2", "R": ["…"], "M": ["…"]},
+  "C": 2, "K": 1, "D": 2, "D_actual": "L2", "R": 2, "M": 2, "S": 2, "U": 2,
+  "C_e": "evidence", "err": "K: …", "flags": [],
+  "valid": true, "repairable": true
+}
+```
+
+`valid` and `repairable` are produced by `dpo/score_candidates.py`; both `build_final_pairs.py` and `revise_candidates.py` require `repairable=true` before treating a candidate as revisable.
 
 ## Seven dimensions and W
 
@@ -195,6 +220,7 @@ Chinese versions are under [prompts/zh/](prompts/zh/).
 ## Reproduction notes
 
 - API keys are read from environment variables; no secrets are stored in this repository. Server accounts and local paths have been sanitized.
+- Candidate scoring (`dpo/score_candidates.py`), revision (`dpo/revise_candidates.py`) and final pair construction (`dpo/build_final_pairs.py`) share `harp_checks.candidate_eligible`, which requires `valid` and `repairable=true`. Failed items are written to `*.failed.jsonl` and retried on the next run.
 - Paths and dataset names in configs must be adapted to your machine.
 - `ledger/` contains intermediate scripts for data revision. Its input is the historical 1,501-row ledger; `_export_1500.py` trims it to 1,500 and validates every row.
 - `dpo/build_pairs_qwen.py` and `dpo/build_dpo_pairs_legacy.py` are legacy scripts kept for reproducing early batches; the final data comes from `dpo/build_final_pairs.py`.
@@ -216,11 +242,13 @@ This repository is released as supplementary material for the manuscript. The st
 
 ### Data availability
 
-Preference pairs, the four ablation sets and score ledgers are available at `[DATASET_URL]` (placeholder). Owing to third-party copyright, the full SFT corpus and raw human-verification records are not public; they can be obtained from the corresponding author upon reasonable request.
+Preference pairs, the four ablation sets and score ledgers are published on Hugging Face:
+`https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500`.
+Owing to third-party copyright, the full SFT corpus and raw human-verification records are not in the public repository; they can be obtained from the corresponding author upon reasonable request.
 
 ### Code availability
 
-Code is available in this repository at `[CODE_URL]` (placeholder). During double-blind review, please use the anonymised mirror `[ANONYM_URL]`; the formal repository URL will be substituted after review.
+Code is available in this repository: `https://github.com/jokerandwhen/HARP-Math`. During double-blind review, please use the anonymised mirror `[ANONYM_URL]` (to be filled at submission); the formal repository URL applies after review.
 
 ### Ethics approval
 

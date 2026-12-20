@@ -14,7 +14,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harp_checks import DIMS, atomic_jsonl, load_records, pool_index, revision_ok, score_ok
+from harp_checks import (DIMS, atomic_jsonl, candidate_eligible, load_records,
+                         pool_index, revision_ok)
 
 
 def main():
@@ -35,10 +36,8 @@ def main():
             skipped["not_five_candidates"] += 1
             continue
         eligible = [r for r in candidates.values()
-                    if r.get("valid") is not False and r.get("repairable") is True
-                    and isinstance(r.get("raw_output"), str) and r["raw_output"].strip()
-                    and all(score_ok(r.get(k), k) for k in DIMS)
-                    and any(r[k] != 2 for k in DIMS)]
+                    if candidate_eligible(r)
+                    and isinstance(r.get("raw_output"), str) and r["raw_output"].strip()]
         if not eligible:
             skipped["no_eligible_candidate"] += 1
             continue
