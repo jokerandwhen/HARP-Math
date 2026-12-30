@@ -4,7 +4,7 @@
 
 HARP-Math 是一个面向中国高中数学的两阶段命题框架：先用 **RAJ-SFT**（解析增强的命题与解题联合监督微调）学习「教学条件 → 题目 + 解析 + 答案」与「题目 → 解析 + 答案」，再用 **HVR-DPO**（基于缺陷修订的偏好优化）把同一条件下的原始缺陷版本与合格修订版本配对，做标准 DPO。题目质量由七维评价体系衡量：知识点覆盖（K）、难度匹配（D）、数学核心素养匹配（R）、MATH 任务类别匹配（M）、数学正确性（C）、条件充分性（S）、题意明确性（U）。
 
-本仓库包含三个骨干（Qwen3-8B、Llama-3.1-8B、Granite-3.3-8B）的 SFT / DPO 配置与启动脚本、偏好数据构建、四组消融基线、vLLM 生成、七维评测，以及数据修订台账脚本。训练数据与模型权重不在此仓库，见 [数据](#数据)。
+本仓库包含三个骨干（Qwen3-8B、Llama-3.1-8B、Granite-3.3-8B）的 SFT / DPO 配置与启动脚本、偏好数据构建、四组消融基线、vLLM 生成与七维评测。训练数据与模型权重不在此仓库，见 [数据](#数据)。
 
 本仓库作为 BJET 投稿的补充材料公开；数据/代码可用性、伦理、资金、利益冲突与 AI 使用声明见文末[期刊投稿声明](#期刊投稿声明bjet--wiley)，其内容与投稿 Title Page 一致。
 
@@ -26,7 +26,6 @@ dpo/         HVR-DPO 配置、候选生成、修订流程、偏好对构建、Ra
 baselines/   Random / Rank / SimPO / Chosen-only 四组消融
 eval/        120 组评测条件、vLLM 生成、七维评测
 export/      LoRA 合并导出配置（SFT / DPO / 四组基线）
-ledger/      数据修订与逐对台账脚本（C 维度纠偏、复评、裁剪导出）
 prompts/     全部提示词模板（中文 / English）
 ```
 
@@ -40,7 +39,7 @@ prompts/     全部提示词模板（中文 / English）
 | 候选池 | 5,482 / 5,482 / 5,450 个条件 | Qwen / Llama / Granite，每条件 5 个候选 |
 | 评测条件 | 120 组 | 100 组来自训练配置 + 20 组新增 |
 
-偏好数据、消融配对与评分台账已发布于 Hugging Face：
+偏好数据与消融配对已发布于 Hugging Face：
 
 ```text
 https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
@@ -53,7 +52,6 @@ https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 - Python 3.10+，PyTorch，CUDA
 - [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory)（SFT / DPO / export）
 - vLLM（候选与测试生成）
-- `openpyxl`（台账 xlsx 导出，仅 `ledger/` 需要）
 
 ```bash
 pip install -r requirements.txt
@@ -222,8 +220,6 @@ W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
 - 所有 API Key 通过环境变量传入，仓库不含密钥；服务器账号与本地路径已脱敏。
 - 候选评分（`dpo/score_candidates.py`）、修订（`dpo/revise_candidates.py`）与最终构对（`dpo/build_final_pairs.py`）共用 `harp_checks.candidate_eligible`，统一要求 `valid` 且 `repairable=true`；失败项分别写入 `*.failed.jsonl`，重跑自动续做。
 - 配置文件中的路径、数据集名称需按实际机器修改。
-- `ledger/` 是数据修订的中间过程脚本，输入为历史 1,501 条台账；最终发布数据用 `_export_1500.py` 裁剪并逐条验收。
-- `dpo/build_pairs_qwen.py`、`dpo/build_dpo_pairs_legacy.py` 是历史脚本，仅用于复现早期批次，最终数据以 `dpo/build_final_pairs.py` 为准。
 - 主实验评分由大语言模型完成，测试输出未做独立人工复核；难度与素养维度的判断可能存在偏差。
 
 ## 关键词
@@ -242,7 +238,7 @@ W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
 
 ### 数据可用性
 
-偏好对、四组消融配对与评分台账已发布于 Hugging Face：
+偏好对、四组消融配对已发布于 Hugging Face：
 `https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500`。
 受第三方版权限制，完整 SFT 语料与人工核验原始记录不在公开仓库中，可在合理请求下向通讯作者获取；本仓库不包含这两类数据。
 

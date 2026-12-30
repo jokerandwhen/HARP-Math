@@ -7,4 +7,3 @@ trl>=0.8
 bitsandbytes>=0.43
 llamafactory>=0.9
 vllm>=0.5
-openpyxl>=3.1

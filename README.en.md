@@ -4,7 +4,7 @@ English | [中文](README.md)
 
 HARP-Math is a two-stage framework for generating Chinese high-school mathematics items under multi-dimensional instructional requirements. **RAJ-SFT** (Rationale-Augmented Joint Supervised Fine-Tuning) jointly learns "instructional conditions → item + rationale + answer" and "item → rationale + answer". **HVR-DPO** (Habitual-defect-guided Revision DPO) then pairs the original defective candidate with a verified revision under the same condition and applies standard DPO. Item quality is measured along seven dimensions: knowledge coverage (K), difficulty match (D), core-competency match (R), MATH task-category match (M), mathematical correctness (C), condition sufficiency (S), and clarity (U).
 
-This repository contains SFT/DPO configurations and launch scripts for three backbones (Qwen3-8B, Llama-3.1-8B, Granite-3.3-8B), preference-data construction, four ablation baselines, vLLM generation, seven-dimensional evaluation, and the data-revision ledger scripts. Training corpora and model weights are not included; see [Data](#data).
+This repository contains SFT/DPO configurations and launch scripts for three backbones (Qwen3-8B, Llama-3.1-8B, Granite-3.3-8B), preference-data construction, four ablation baselines, vLLM generation, and seven-dimensional evaluation. Training corpora and model weights are not included; see [Data](#data).
 
 This repository is released as supplementary material for a BJET submission. Data/code availability, ethics, funding, conflict-of-interest and AI-use statements are provided in [Journal submission statements](#journal-submission-statements-bjet--wiley) and mirror the submission Title Page.
 
@@ -26,7 +26,6 @@ dpo/         HVR-DPO configs, candidate generation, revision pipeline, pair buil
 baselines/   Random / Rank / SimPO / Chosen-only ablations
 eval/        120 evaluation conditions, vLLM generation, seven-dimensional scoring
 export/      LoRA merge/export configs (SFT / DPO / four baselines)
-ledger/      Data revision and per-pair ledger scripts
 prompts/     All prompt templates (Chinese / English)
 ```
 
@@ -40,7 +39,7 @@ prompts/     All prompt templates (Chinese / English)
 | Candidate pools | 5,482 / 5,482 / 5,450 conditions | Qwen / Llama / Granite, five candidates each |
 | Evaluation conditions | 120 | 100 reused from training configurations + 20 new |
 
-Preference data, ablation pairs and score ledgers are published on Hugging Face:
+Preference data and ablation pairs are published on Hugging Face:
 
 ```text
 https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
@@ -53,7 +52,6 @@ This repository ships code and the 120 evaluation conditions (`eval/eval120_cond
 - Python 3.10+, PyTorch, CUDA
 - [LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory) for SFT / DPO / export
 - vLLM for candidate and test generation
-- `openpyxl` for ledger XLSX export (only `ledger/`)
 
 ```bash
 pip install -r requirements.txt
@@ -222,8 +220,6 @@ Chinese versions are under [prompts/zh/](prompts/zh/).
 - API keys are read from environment variables; no secrets are stored in this repository. Server accounts and local paths have been sanitized.
 - Candidate scoring (`dpo/score_candidates.py`), revision (`dpo/revise_candidates.py`) and final pair construction (`dpo/build_final_pairs.py`) share `harp_checks.candidate_eligible`, which requires `valid` and `repairable=true`. Failed items are written to `*.failed.jsonl` and retried on the next run.
 - Paths and dataset names in configs must be adapted to your machine.
-- `ledger/` contains intermediate scripts for data revision. Its input is the historical 1,501-row ledger; `_export_1500.py` trims it to 1,500 and validates every row.
-- `dpo/build_pairs_qwen.py` and `dpo/build_dpo_pairs_legacy.py` are legacy scripts kept for reproducing early batches; the final data comes from `dpo/build_final_pairs.py`.
 - Main results rely on LLM judging without independent human verification of test outputs; difficulty and competency judgments may be biased.
 
 ## Keywords
@@ -242,7 +238,7 @@ This repository is released as supplementary material for the manuscript. The st
 
 ### Data availability
 
-Preference pairs, the four ablation sets and score ledgers are published on Hugging Face:
+Preference pairs and the four ablation sets are published on Hugging Face:
 `https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500`.
 Owing to third-party copyright, the full SFT corpus and raw human-verification records are not in the public repository; they can be obtained from the corresponding author upon reasonable request.
 
