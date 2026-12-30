@@ -30,7 +30,7 @@
 输出字段
     {"condition_id", "text", "rescore": {C,K,D,D_actual,R,M,S,U,C_e,err,flags},
      "answer_ok": bool, "analysis_ok": bool, "human": "未核验",
-     "rejected_idx", "source_candidate_idx", "rounds", "verification",
+     "rejected_idx", "source_candidate_idx", "reason", "rounds", "verification",
      "revision_version", "input_sha256"}
 失败记录写入 `<OUT>.failed.jsonl`，下次运行会自动重试这些条件。
 """
@@ -49,8 +49,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "eval"))
-from harp_checks import (DIMS, atomic_jsonl, candidate_eligible, complete_output,
-                         load_records, pool_index)
+from harp_checks import (DIMS, a5_user_message, atomic_jsonl, candidate_eligible,
+                         complete_output, load_records, pool_index, type_of)
 from eval_v4 import SYS as JUDGE_SYS, validate as validate_scores, with_d
 
 REVISE_API = os.environ.get("REVISE_API", "https://api.deepseek.com/chat/completions")
@@ -66,7 +66,6 @@ CONCURRENCY = int(os.environ.get("CONCURRENCY", "8"))
 MAX_ROUNDS = int(os.environ.get("MAX_ROUNDS", "2"))
 JUDGE_TRIES = int(os.environ.get("JUDGE_TRIES", "3"))
 EXPECT = int(os.environ.get("EXPECT", "1500"))
-TYPE_RE = re.compile(r"一道高中数学\s*(选择题|填空题|解答题)")
 LOCK = threading.Lock()
 
 REVISE_SYS = """你是高中数学命题修订助手。请根据原命题条件和审核意见修订一道候选题。
@@ -85,7 +84,7 @@ VERSION = hashlib.sha256(json.dumps({
     "revise_sys": REVISE_SYS, "verify_sys": VERIFY_SYS, "judge_sys": JUDGE_SYS,
     "revise_model": REVISE_MODEL, "revise_api": REVISE_API,
     "judge_model": MODEL, "judge_url": URL, "judge_max_tokens": MAX_TOKENS,
-    "extra_body": EXTRA_BODY, "max_rounds": MAX_ROUNDS, "implementation": 4,
+    "extra_body": EXTRA_BODY, "max_rounds": MAX_ROUNDS, "implementation": 5,
 }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -163,18 +162,24 @@ def evaluate(text, targets, type_req):
     raise TechnicalError(why)
 
 
-def revise(prompt, type_req, targets, rejected, rounds):
-    """返回 (修订稿, 复评, answer_ok, analysis_ok, 轮数)；失败返回 (None, 原因, 轮数)。
+def change_note(text):
+    """取 A.5 要求的“修改说明”段落，作为偏好对 reason 字段。"""
+    t = (text or "").strip()
+    m = re.search(r"修改说明\s*[：:]\s*", t)
+    if not m:
+        return ""
+    note = t[m.end():]
+    note = re.split(r"\n\s*【(?:命题|解答)结束】|^\s*【(?:命题|解答)结束】", note, maxsplit=1, flags=re.M)[0]
+    return note.strip()
 
-    targets 仅保留在签名中用于调用方兼容；原命题条件文本 prompt 已包含 K/D/R/M 四项属性。
-    """
+
+def revise(prompt, targets, rejected, rounds):
+    """返回 (修订稿, 复评, answer_ok, analysis_ok, 轮数)；失败返回 (None, 原因, 轮数)。"""
     feedback_text = feedback(rejected)
     text = rejected["raw_output"]
     for used in range(1, rounds + 1):
-        # 用户输入按论文附录 A.5 分成：原命题条件、题型要求、原始候选完整输出、审核反馈
-        user = ("原命题条件：\n%s\n\n题型要求：\n%s\n\n原始候选完整输出：\n%s\n\n审核反馈：\n%s\n\n"
-                "请保持命题条件不变，修复已指出的问题，返回完整题干、解析、答案及修改说明。"
-                % (prompt, type_req, text, feedback_text))
+        # 用户输入按论文附录 A.5 分四段：原命题条件 / 题型要求 / 原始候选完整输出 / 审核反馈
+        user = a5_user_message(targets, prompt, text, feedback_text)
         content, _reasoning = chat(REVISE_API, REVISE_KEY, REVISE_MODEL,
                                    [{"role": "system", "content": REVISE_SYS},
                                     {"role": "user", "content": user}], 8192)
@@ -198,13 +203,13 @@ def work(cid, rows):
     rejected = min(rows, key=lambda r: (sum(r[k] == 2 for k in DIMS), r["candidate_idx"]))
     targets = rejected.get("targets") or {}
     prompt = rejected.get("prompt") or ""
-    m = TYPE_RE.search(prompt)
+    m = type_of(prompt)
     if not targets or not m:
         return cid, None, "缺少 targets 或无法解析题型"
     src = {"condition_id": cid, "prompt": prompt, "targets": targets,
            "rejected_idx": rejected["candidate_idx"],
-           "rejected_output": rejected["raw_output"], "type_requirement": m.group(1)}
-    out, why, used = revise(prompt, m.group(1), targets, rejected, MAX_ROUNDS)
+           "rejected_output": rejected["raw_output"], "type_requirement": m}
+    out, why, used = revise(prompt, targets, rejected, MAX_ROUNDS)
     if out is None:
         return cid, None, why
     text, rescore, answer_ok, analysis_ok, _ = out
@@ -214,6 +219,7 @@ def work(cid, rows):
         "answer_ok": answer_ok, "analysis_ok": analysis_ok, "human": "未核验",
         "rejected_idx": rejected["candidate_idx"],
         "source_candidate_idx": rejected["candidate_idx"],
+        "reason": change_note(text),
         "rounds": used, "verification": "通过",
         "revision_version": VERSION, "input_sha256": digest(src),
     }, ""
@@ -258,12 +264,12 @@ def main():
             continue
         rejected = min(rows, key=lambda r: (sum(r[k] == 2 for k in DIMS), r["candidate_idx"]))
         prompt = rejected.get("prompt") or ""
-        m = TYPE_RE.search(prompt)
+        m = type_of(prompt)
         if not m:
             continue
         src_item = {"condition_id": cid, "prompt": prompt, "targets": rejected.get("targets") or {},
                     "rejected_idx": rejected["candidate_idx"],
-                    "rejected_output": rejected["raw_output"], "type_requirement": m.group(1)}
+                    "rejected_output": rejected["raw_output"], "type_requirement": m}
         old = existing.get(cid)
         if old and old.get("revision_version") == VERSION and old.get("input_sha256") == digest(src_item):
             reused += 1

@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """候选七维评分：把生成结果转成 cand_scores.jsonl，并产出 valid / repairable。
 
-论文 3.5 节的候选评价由 GPT-6.1 Sol 完成。本脚本在 A.3 评审提示的基础上，额外要求
-两个布尔字段，供后续修订与最终构对共用同一套筛选口径：
+论文 3.5 节的候选评价由 GPT-6.1 Sol 完成。本脚本按附录 A.3 的文本字段组织用户输入
+（命题条件 / 题型要求 / 候选标识 condition_id 与 candidate_id / 候选完整输出），系统提示为
+A.3 审核员规则加七维量表全文，并额外要求两个布尔字段，供后续修订与最终构对共用同一套筛选口径：
 
     valid      输出是否完整、可被可靠评审（空输出、无法识别任务时为 false）
     repairable 在保持目标属性与题型不变的前提下，是否可修订出达标版本
@@ -28,7 +29,6 @@ import concurrent.futures as cf
 import hashlib
 import json
 import os
-import re
 import sys
 import threading
 import time
@@ -39,7 +39,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "eval"))
-from harp_checks import DIMS, atomic_jsonl, load_records, score_ok
+from harp_checks import (DIMS, a3_user_message, atomic_jsonl, load_records, score_ok,
+                         type_of)
 from eval_v4 import SYS as JUDGE_SYS, with_d
 
 KEY = os.environ.get("JUDGE_API_KEY", os.environ.get("DASHSCOPE_KEY", ""))
@@ -51,8 +52,6 @@ EXTRA_BODY.update(json.loads(os.environ.get("JUDGE_EXTRA_BODY", "{}")))
 CONCURRENCY = int(os.environ.get("CONCURRENCY", "16"))
 TRIES = int(os.environ.get("JUDGE_TRIES", "3"))
 LV = {"L1": 1, "L2": 2, "L3": 3, "L4": 4, "L5": 5}
-# 与 eval_v4.TYPE_RE 一致：从完整命题提示中抽出实际题型，作为 type_requirement 传给评审
-TYPE_RE = re.compile(r"一道高中数学\s*(选择题|填空题|解答题)")
 REQ = ("C", "K", "D_actual", "R", "M", "S", "U", "C_e", "err", "flags", "valid", "repairable")
 LOCK = threading.Lock()
 
@@ -78,7 +77,7 @@ repairable：在保持目标知识点、难度、数学核心素养、MATH 任�
 
 VERSION = hashlib.sha256(json.dumps({
     "sys": SYS, "model": MODEL, "url": URL, "max_tokens": MAX_TOKENS,
-    "extra_body": EXTRA_BODY, "implementation": 2,
+    "extra_body": EXTRA_BODY, "implementation": 3,
 }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -147,10 +146,9 @@ def score_one(row):
         return cid, idx, None, "缺少 targets（含 D）"
     if not prompt.strip():
         return cid, idx, None, "缺少 prompt"
-    m = TYPE_RE.search(prompt)
-    if not m:
+    type_req = type_of(prompt)
+    if not type_req:
         return cid, idx, None, "无法从 prompt 解析题型（选择题/填空题/解答题）"
-    type_req = m.group(1)
     if not raw:
         return cid, idx, {
             "condition_id": cid, "candidate_idx": idx, "prompt": prompt,
@@ -160,10 +158,8 @@ def score_one(row):
             "valid": False, "repairable": False,
             "score_version": VERSION, "input_sha256": digest({"cid": cid, "idx": idx, "raw": raw}),
         }, ""
-    # 与 eval_v4.run 一致：type_requirement 只传题型（选择题/填空题/解答题），不传整条 prompt
-    body = json.dumps({"targets": targets, "type_requirement": type_req,
-                       "raw_output": raw, "generation_truncated": bool(row.get("truncated"))},
-                      ensure_ascii=False)
+    # 按论文附录 A.3：文本字段（命题条件 / 题型要求 / 候选标识 / 候选完整输出 + 结尾指令）
+    body = a3_user_message(targets, prompt, raw, cid, idx)
     why = "未尝试"
     for attempt in range(TRIES):
         try:

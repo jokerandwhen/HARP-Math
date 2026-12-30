@@ -22,7 +22,7 @@ sft_mix_v2/
 sft_reasoned_v2/
 dpo_baselines/
 final/
-候选池_*.jsonl
+pool_*.jsonl
 
 # editors / OS
 .idea/

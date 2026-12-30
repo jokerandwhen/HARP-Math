@@ -7,6 +7,57 @@ from pathlib import Path
 
 DIMS = ("C", "K", "D", "R", "M", "S", "U")
 REVIEWERS_MIN = 2   # 论文 3.5 节：全部修订版本由 2 名审核者人工核验
+TYPE_RE = re.compile(r"一道高中数学\s*(选择题|填空题|解答题)")
+# 条件提示中由外部 targets 结构承载的行（输出格式等其他约束保留在“题型要求”中）
+_COND_LINE_RE = re.compile(
+    r"^\s*(?:请为我生成一道高中数学|知识点\s*[：:]|难度\s*[：:]|数学核心素养\s*[：:]|数学素养\s*[：:]|MATH任务类别\s*[：:])"
+)
+
+
+def type_of(prompt):
+    m = TYPE_RE.search(prompt or "")
+    return m.group(1) if m else None
+
+
+def _text(value):
+    if isinstance(value, (list, tuple)):
+        return "、".join(str(x) for x in value)
+    return "" if value is None else str(value)
+
+
+def condition_text(targets):
+    """论文 A.3 / A.5 的“命题条件”文本：知识点K、目标难度D、数学核心素养R、MATH任务类别M。"""
+    targets = targets or {}
+    return ("知识点K：%s\n目标难度D：%s\n数学核心素养R：%s\nMATH任务类别M：%s" % (
+        _text(targets.get("K")), _text(targets.get("D")),
+        _text(targets.get("R")), _text(targets.get("M"))))
+
+
+def type_requirement_text(prompt):
+    """论文 A.3 / A.5 的“题型要求”文本：实际题型 + 原提示中的其他输出约束。"""
+    qtype = type_of(prompt)
+    if not qtype:
+        return None
+    other = [ln.strip() for ln in (prompt or "").splitlines()
+             if ln.strip() and not _COND_LINE_RE.search(ln)]
+    body = "\n".join(other).strip()
+    return qtype + ("；" + body if body else "")
+
+
+def a3_user_message(targets, prompt, raw_output, condition_id, candidate_id):
+    """按论文附录 A.3 组织候选评价的用户输入（文本字段）。"""
+    return ("命题条件：\n%s\n题型要求：\n%s\n候选标识：condition_id=%s；candidate_id=%s\n"
+            "候选完整输出：\n%s\n"
+            "请逐维返回评分、缺陷位置与依据，并单独列出解析或答案错误及修订建议。"
+            % (condition_text(targets), type_requirement_text(prompt),
+               condition_id, candidate_id, raw_output))
+
+
+def a5_user_message(targets, prompt, text, feedback_text):
+    """按论文附录 A.5 组织候选修订的用户输入（命题条件 / 题型要求 / 原始输出 / 审核反馈）。"""
+    return ("原命题条件：\n%s\n\n题型要求：\n%s\n\n原始候选完整输出：\n%s\n\n审核反馈：\n%s\n\n"
+            "请保持命题条件不变，修复已指出的问题，返回完整题干、解析、答案及修改说明。"
+            % (condition_text(targets), type_requirement_text(prompt), text, feedback_text))
 
 
 def reviewer_names(value):

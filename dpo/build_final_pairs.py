@@ -59,13 +59,17 @@ def main():
         if chosen.strip() == rejected["raw_output"].strip():
             skipped["identical_chosen_rejected"] += 1
             continue
+        h = sum(rejected[k] == 2 for k in DIMS)
+        reason = str(revision.get("reason") or "").strip()
+        if not reason:
+            reason = "原始缺陷候选（H=%d）与经复评和人工核验的修订稿配对" % h
         pairs.append({
             "condition_id": cid,
             "source_candidate_idx": rejected["candidate_idx"],
             "conversations": [{"from": "human", "value": prompts[cid]}],
             "chosen": {"from": "gpt", "value": chosen},
             "rejected": {"from": "gpt", "value": rejected["raw_output"]},
-            "reason": "V1: H=%d; original candidate vs verified revision" % sum(rejected[k] == 2 for k in DIMS),
+            "reason": reason,
         })
     if len(pairs) != expect:
         raise ValueError("合格 %d / 预期 %d；未写出或覆盖训练文件。淘汰：%s" % (len(pairs), expect, dict(skipped)))

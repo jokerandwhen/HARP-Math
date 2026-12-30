@@ -39,11 +39,13 @@ prompts/     全部提示词模板（中文 / English）
 | 候选池 | 5,482 / 5,482 / 5,450 个条件 | Qwen / Llama / Granite，每条件 5 个候选 |
 | 评测条件 | 120 组 | 100 组来自训练配置 + 20 组新增 |
 
-偏好数据与消融配对已发布于 Hugging Face：
+偏好数据、消融配对与核对材料（候选七维评分、audit、入选条件与条件池）已发布于 Hugging Face：
 
 ```text
 https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 ```
+
+数据集包含 `dpo/`、`ablation/`、`review/scoring/`、`review/audit/`、`review/conditions/` 与 `review/pool/`；候选评分由 GPT-6.1 Sol（Codex 执行）完成，`score_source` 统一为 `gpt-6.1-sol`。
 
 本仓库只含代码与 120 组评测条件（`eval/eval120_conditions.jsonl`），不含完整训练语料、人工核验记录与模型权重。
 
@@ -90,7 +92,7 @@ bash dpo/run_gen_candidates.sh granite   # 5 个候选，温度均 0.70
 CAND_RAW=cand_raw.jsonl OUT=cand_scores.jsonl python dpo/score_candidates.py
 ```
 
-评分采用 A.3 评审提示，并额外要求 `valid`（输出是否完整可评）与 `repairable`（保持目标属性不变时是否可修订）两个字段；后续修订与最终构对共用同一筛选函数，避免选到不同候选。失败项写入 `cand_scores.jsonl.failed.jsonl`，重跑自动续做。
+评分采用附录 A.3 的审核员规则与七维量表全文，用户输入按 A.3 的文本字段组织（命题条件 / 题型要求 / 候选标识 `condition_id` 与 `candidate_id` / 候选完整输出 + 结尾指令），并额外要求 `valid`（输出是否完整可评）与 `repairable`（保持目标属性不变时是否可修订）两个字段；后续修订与最终构对共用同一筛选函数，避免选到不同候选。失败项写入 `cand_scores.jsonl.failed.jsonl`，重跑自动续做。
 
 ### 4. 从候选池筛选 1,500 个训练条件（论文 3.5）
 
@@ -247,7 +249,7 @@ W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
 
 ### 数据可用性
 
-偏好对、四组消融配对已发布于 Hugging Face：
+偏好对、四组消融配对及候选七维评分与核对材料已发布于 Hugging Face：
 `https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500`。
 受第三方版权限制，完整 SFT 语料与人工核验原始记录不在公开仓库中，可在合理请求下向通讯作者获取；本仓库不包含这两类数据。
 

@@ -10,7 +10,7 @@ lora_rank: 16
 lora_alpha: 32
 lora_dropout: 0.05
 dataset_dir: /path/to/harp-math/outputs/llama_dpo/data
-dataset: harp_dpo_v1_1500
+dataset: harp_dpo_1500
 cutoff_len: 4096
 overwrite_cache: true
 pref_beta: 0.1

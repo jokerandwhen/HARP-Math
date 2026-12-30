@@ -1,5 +1,5 @@
 model_name_or_path: /path/to/models/granite-sft
-adapter_name_or_path: /path/to/outputs/granite_dpo/model
+adapter_name_or_path: /path/to/harp-math/outputs/granite_dpo/model
 template: granite3
 finetuning_type: lora
 export_dir: /path/to/models/granite-dpo

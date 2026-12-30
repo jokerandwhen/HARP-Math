@@ -2,12 +2,8 @@
 # -*- coding: utf-8 -*-
 """把 SFT 训练集从「题干+答案」两段式改造成「题干+解析+答案」三段式。
 
-论文表 9 中，RAJ-SFT 阶段的数学内容整理与解析补全由 GLM-5.3 完成，因此默认调用
-智谱接口；早期批次曾用 DeepSeek，可通过 SFT_API / SFT_JUDGE_MODEL 覆盖以复现。
-
-背景：原 train.json 共 11125 条，其中仅 2.1% 含解析，模型因此学到"直接报答案"，
-推理能力被压制（能成题正确率 87% -> 68.6%）。同时训练 prompt 是两段式，
-评测 prompt 是三段式，分布不匹配。
+论文 3.3 节中，RAJ-SFT 阶段的数学内容整理与解析补全由 GLM-5.3 完成，因此默认调用
+智谱接口；可通过 SFT_API / SFT_JUDGE_MODEL 覆盖以复现。
 
 本脚本：
 1. 把 user prompt 结尾替换成评测用的三段式模板（与 eval/eval120_conditions.jsonl 逐字一致）
@@ -17,8 +13,8 @@
 
 用法:
     set ZHIPU_API_KEY=xxx
-    python build_sft_reasoned.py --limit 1000 --out sft_reasoned_v2/train_pilot1000.json
-    python build_sft_reasoned.py --out sft_reasoned_v2/train.json      # 全量
+    python build_sft_reasoned.py --src /path/to/raw_sft/train.json --limit 1000 --out sft_reasoned/train_pilot1000.json
+    python build_sft_reasoned.py --src /path/to/raw_sft/train.json --out sft_reasoned/train.json  # 全量
 """
 import argparse
 import json
@@ -33,7 +29,6 @@ from pathlib import Path
 
 API = os.environ.get("SFT_API", "https://open.bigmodel.cn/api/paas/v4/chat/completions")
 MODEL = os.environ.get("SFT_JUDGE_MODEL", "glm-5.3")
-SRC = Path("HARP_Math_Handoff_20261107/outputs/03_sft/train.json")
 
 # 与 eval/eval120_conditions.jsonl 的评测模板逐字一致
 TAIL_TWO = """仅按“题干：……
@@ -181,9 +176,11 @@ def work(item, key):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--src", default="/path/to/raw_sft/train.json",
+                    help="待补全解析的 sharegpt JSON，字段 id / messages")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--concurrency", type=int, default=30)
-    ap.add_argument("--out", default="sft_reasoned_v2/train_pilot1000.json")
+    ap.add_argument("--out", default="sft_reasoned/train_pilot1000.json")
     args = ap.parse_args()
 
     key = (os.environ.get("SFT_API_KEY")
@@ -191,7 +188,7 @@ def main():
     if not key:
         raise SystemExit("缺少 ZHIPU_API_KEY（或 SFT_API_KEY）")
 
-    rows = json.load(SRC.open(encoding="utf-8"))
+    rows = json.load(Path(args.src).open(encoding="utf-8"))
     if args.limit:
         rows = rows[:args.limit]
     items = list(enumerate(rows))

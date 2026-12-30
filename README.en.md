@@ -39,11 +39,13 @@ prompts/     All prompt templates (Chinese / English)
 | Candidate pools | 5,482 / 5,482 / 5,450 conditions | Qwen / Llama / Granite, five candidates each |
 | Evaluation conditions | 120 | 100 reused from training configurations + 20 new |
 
-Preference data and ablation pairs are published on Hugging Face:
+Preference data, ablation pairs and review artifacts (seven-dimensional candidate scores, audit tables, selected conditions and condition pools) are published on Hugging Face:
 
 ```text
 https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 ```
+
+The dataset contains `dpo/`, `ablation/`, `review/scoring/`, `review/audit/`, `review/conditions/` and `review/pool/`; candidate scoring was performed by GPT-6.1 Sol (executed via Codex), with `score_source` uniformly set to `gpt-6.1-sol`.
 
 This repository ships code and the 120 evaluation conditions (`eval/eval120_conditions.jsonl`) only; it does not include the full training corpus, human-verification records, or model weights.
 
@@ -90,7 +92,7 @@ bash dpo/run_gen_candidates.sh granite   # five candidates, all at 0.70
 CAND_RAW=cand_raw.jsonl OUT=cand_scores.jsonl python dpo/score_candidates.py
 ```
 
-Scoring follows the A.3 review prompt and additionally requires `valid` (whether the output is complete and scorable) and `repairable` (whether it can be revised without changing the target attributes). Revision and final pair construction share the same eligibility function, so they cannot pick different source candidates. Failed items go to `cand_scores.jsonl.failed.jsonl` and are retried on the next run.
+Scoring uses the A.3 reviewer rules together with the full seven-dimensional rubric. The user message follows the A.3 text fields (instructional conditions / item-type requirement / candidate identifiers `condition_id` and `candidate_id` / complete candidate output + closing instruction) and additionally requires `valid` (whether the output is complete and scorable) and `repairable` (whether it can be revised without changing the target attributes). Revision and final pair construction share the same eligibility function, so they cannot pick different source candidates. Failed items go to `cand_scores.jsonl.failed.jsonl` and are retried on the next run.
 
 ### 4. Select 1,500 training conditions from the candidate pool (Section 3.5)
 
@@ -247,7 +249,7 @@ This repository is released as supplementary material for the manuscript. The st
 
 ### Data availability
 
-Preference pairs and the four ablation sets are published on Hugging Face:
+Preference pairs, the four ablation sets and the candidate-scoring/audit artifacts are published on Hugging Face:
 `https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500`.
 Owing to third-party copyright, the full SFT corpus and raw human-verification records are not in the public repository; they can be obtained from the corresponding author upon reasonable request.
 

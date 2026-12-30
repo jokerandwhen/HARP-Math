@@ -9,8 +9,8 @@ lora_target: q_proj,k_proj,v_proj,o_proj
 lora_rank: 16
 lora_alpha: 32
 lora_dropout: 0.05
-dataset_dir: /path/to/data/granite_dpo
-dataset: granite_dpo_train
+dataset_dir: /path/to/harp-math/outputs/granite_dpo/data
+dataset: harp_dpo_1500
 cutoff_len: 4096
 overwrite_cache: true
 pref_beta: 0.1
@@ -42,6 +42,6 @@ save_steps: 50
 save_total_limit: 1
 report_to: none
 ddp_timeout: 1800
-output_dir: /path/to/outputs/granite_dpo/model
-logging_dir: /path/to/outputs/granite_dpo/logs
+output_dir: /path/to/harp-math/outputs/granite_dpo/model
+logging_dir: /path/to/harp-math/outputs/granite_dpo/logs
 seed: 42
