@@ -73,7 +73,7 @@ REVISE_SYS = """你是高中数学命题修订助手。请根据原命题条件�
 2. 优先保留原题中可用的数学对象与情境。补充遗漏的目标考查，修复数学错误、必要条件缺失或表意歧义；不能在原命题条件下可靠修复时，明确说明原因，不将未解决的题目标记为通过。
 3. 独立求解修订后的题目，检查全部相关小问、选项、定义域、边界和退化情形；选择题核对正确选项数量，并同步修订解析与最终答案。
 4. 题干、解析与答案须相互一致。不要仅改变答案而保留错误题干，也不要仅在解析中补充题目本身未要求的知识活动来冒充目标覆盖。
-5. 依次输出“题干：”“解析：”“答案：”；另列修改说明。不得将未经复核的版本自行标记为通过。"""
+5. 依次输出“题干：”“解析：”“答案：”；另列修改说明，指出缺陷、对应修改与关键核验结果。修订版本提交虚拟教师复核，并按七维评价规则验收；不得将未经复核的版本自行标记为通过。"""
 
 VERIFY_SYS = """你是高中数学题目核验员。给定题干、解析、答案及命题条件，独立复算后只输出 JSON：
 {"answer_ok": true/false, "analysis_ok": true/false, "reason": "一句话依据"}
@@ -84,7 +84,7 @@ VERSION = hashlib.sha256(json.dumps({
     "revise_sys": REVISE_SYS, "verify_sys": VERIFY_SYS, "judge_sys": JUDGE_SYS,
     "revise_model": REVISE_MODEL, "revise_api": REVISE_API,
     "judge_model": MODEL, "judge_url": URL, "judge_max_tokens": MAX_TOKENS,
-    "extra_body": EXTRA_BODY, "max_rounds": MAX_ROUNDS, "implementation": 2,
+    "extra_body": EXTRA_BODY, "max_rounds": MAX_ROUNDS, "implementation": 3,
 }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
