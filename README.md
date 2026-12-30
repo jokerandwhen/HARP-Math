@@ -22,7 +22,7 @@ HARP-Math 是一个面向中国高中数学的两阶段命题框架：先用 **R
 
 ```
 sft/         RAJ-SFT 配置、启动脚本、数据构建（含 Prop / Joint-noana 对照）
-dpo/         HVR-DPO 配置、候选生成、修订流程、偏好对构建、Rank 基线
+dpo/         HVR-DPO 配置、候选生成、条件筛选、修订流程、偏好对构建、Rank 基线
 baselines/   Random / Rank / SimPO / Chosen-only 四组消融
 eval/        120 组评测条件、vLLM 生成、七维评测
 export/      LoRA 合并导出配置（SFT / DPO / 四组基线）
@@ -92,18 +92,27 @@ CAND_RAW=cand_raw.jsonl OUT=cand_scores.jsonl python dpo/score_candidates.py
 
 评分采用 A.3 评审提示，并额外要求 `valid`（输出是否完整可评）与 `repairable`（保持目标属性不变时是否可修订）两个字段；后续修订与最终构对共用同一筛选函数，避免选到不同候选。失败项写入 `cand_scores.jsonl.failed.jsonl`，重跑自动续做。
 
-### 4. 修订与复评
+### 4. 从候选池筛选 1,500 个训练条件（论文 3.5）
+
+```bash
+python dpo/select_conditions.py --scores cand_scores.jsonl \
+  --out selected_conditions.jsonl --expect 1500
+```
+
+按各条件下“至少一维明确未达标”的候选数降序（并列按条件池文件顺序），优先处理且包含可修订缺陷的条件，取满 1,500 个；每个条件在输出有效、七维可判定、至少一维未达标且 `repairable=true` 的候选中选 H（得 2 分的维度数）最小者作为拒选及修订对象，H 并列取 `candidate_idx` 最小者。`--ranked-out` 可另存全部可入选条件的完整排序，便于按顺序补足。
+
+### 5. 修订与复评
 
 ```bash
 export REVISE_KEY=... JUDGE_API_KEY=...
-python dpo/revise_candidates.py          # 选拒 → 修订 → 七维复评 + 解析/答案核验（最多两轮）
+SELECTED=selected_conditions.jsonl python dpo/revise_candidates.py   # 选拒 → 修订 → 七维复评 + 解析/答案核验（最多两轮）
 ```
 
 每条修订完成即追加落盘，单条异常不影响同批结果；复评的技术失败单独重试，不消耗内容修订轮数；断点续跑会校验规则指纹与输入指纹。失败条件写入 `revisions.jsonl.failed.jsonl`，下次重试。
 
 脚本只输出 `human="未核验"` 的修订稿；两名审核者的人工核验由后续导出步骤校验，脚本不代替人工。
 
-### 5. 构建最终 1,500 对
+### 6. 构建最终 1,500 对
 
 ```bash
 CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
@@ -112,7 +121,7 @@ CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
 
 保留标准：rejected 逐字保留原始候选；chosen 七维全 2、解析与答案正确、人工核验通过且记录 2 名审核者。不足 1,500 对时脚本报错，不写出文件。
 
-### 6. DPO 与消融
+### 7. DPO 与消融
 
 ```bash
 bash dpo/run_qwen_dpo.sh run
@@ -122,7 +131,7 @@ bash baselines/run_random.sh run && bash baselines/run_random.sh export
 
 四组消融与主方法使用完全相同的 1,500 个条件：Random 同条件随机两候选并随机方向；Rank 取七维排序第 1 名 vs 第 5 名；SimPO 复用主方法配对；Chosen-only 只用 chosen 继续 SFT。
 
-### 7. 评测
+### 8. 评测
 
 ```bash
 # 生成 120 组条件下的题目（温度 0.80、最大新增 4,096）

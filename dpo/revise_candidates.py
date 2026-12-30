@@ -16,6 +16,7 @@
 
 环境变量
     CAND_SCORES     候选评分 JSONL（含 condition_id/candidate_idx/prompt/raw_output/targets）
+    SELECTED        可选，dpo/select_conditions.py 输出的入选条件文件；给出时只修订其中列出的条件（按文件顺序）
     OUT             输出 revisions.jsonl，默认 revisions.jsonl
     REVISE_API      DeepSeek 兼容接口，默认 https://api.deepseek.com/chat/completions
     REVISE_MODEL    默认 deepseek-4.1-flash
@@ -230,6 +231,16 @@ def main():
     out_path = Path(os.environ.get("OUT", "revisions.jsonl"))
     fail_path = out_path.with_name(out_path.name + ".failed.jsonl")
     groups, _prompts = pool_index(load_records(src))
+    selected_ids = None
+    sel_path = os.environ.get("SELECTED", "").strip()
+    if sel_path:
+        selected_ids = [r["condition_id"] for r in load_records(sel_path)]
+        if len(selected_ids) != len(set(selected_ids)):
+            raise ValueError("Duplicate condition in SELECTED file: %s" % sel_path)
+        missing = [cid for cid in selected_ids if cid not in groups]
+        if missing:
+            raise ValueError("SELECTED conditions not found in scoring file: %s" % missing[:5])
+        groups = {cid: groups[cid] for cid in selected_ids}
 
     # 载入已有结果，仅保留规则与输入都匹配的记录；其余重做
     existing = {}
@@ -238,7 +249,10 @@ def main():
             existing[r["condition_id"]] = r
 
     todo, reused, keep_ids = [], 0, set()
-    for cid, candidates in sorted(groups.items()):
+    ordered = sorted(groups.items())
+    if selected_ids is not None:
+        ordered = [(cid, groups[cid]) for cid in selected_ids]
+    for cid, candidates in ordered:
         rows = [r for r in candidates.values() if candidate_eligible(r)]
         if len(candidates) != 5 or not rows:
             continue

@@ -73,7 +73,7 @@ def candidate_eligible(row):
         return False
     if not any(scores[k] != 2 for k in DIMS):
         return False
-    if row.get("valid") is False:
+    if row.get("valid") is not True:
         return False
     return row.get("repairable") is True
 

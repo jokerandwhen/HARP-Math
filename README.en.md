@@ -22,7 +22,7 @@ Seven-dimensional weighted criterion-satisfaction index W (0–100):
 
 ```
 sft/         RAJ-SFT configs, launch scripts, data builders (incl. Prop / Joint-noana)
-dpo/         HVR-DPO configs, candidate generation, revision pipeline, pair builders, Rank
+dpo/         HVR-DPO configs, candidate generation, condition selection, revision pipeline, pair builders, Rank
 baselines/   Random / Rank / SimPO / Chosen-only ablations
 eval/        120 evaluation conditions, vLLM generation, seven-dimensional scoring
 export/      LoRA merge/export configs (SFT / DPO / four baselines)
@@ -92,18 +92,27 @@ CAND_RAW=cand_raw.jsonl OUT=cand_scores.jsonl python dpo/score_candidates.py
 
 Scoring follows the A.3 review prompt and additionally requires `valid` (whether the output is complete and scorable) and `repairable` (whether it can be revised without changing the target attributes). Revision and final pair construction share the same eligibility function, so they cannot pick different source candidates. Failed items go to `cand_scores.jsonl.failed.jsonl` and are retried on the next run.
 
-### 4. Revision and re-scoring
+### 4. Select 1,500 training conditions from the candidate pool (Section 3.5)
+
+```bash
+python dpo/select_conditions.py --scores cand_scores.jsonl \
+  --out selected_conditions.jsonl --expect 1500
+```
+
+Conditions are processed in descending order of the number of candidates with at least one explicitly unmet dimension (ties follow pool-file order), restricted to conditions that contain a revisable candidate, until 1,500 conditions are selected. Within each condition, the rejected/revision target is the candidate that is valid, fully scorable on all seven dimensions, has at least one dimension below 2, and is marked `repairable=true`, choosing the smallest H (number of dimensions scored 2), with ties broken by the smallest `candidate_idx`. `--ranked-out` saves the full ranking of all eligible conditions for in-order replenishment.
+
+### 5. Revision and re-scoring
 
 ```bash
 export REVISE_KEY=... JUDGE_API_KEY=...
-python dpo/revise_candidates.py          # select → revise → re-score + rationale/answer check, up to two rounds
+SELECTED=selected_conditions.jsonl python dpo/revise_candidates.py   # select → revise → re-score + rationale/answer check, up to two rounds
 ```
 
 Each successful revision is appended immediately, so one failing condition cannot discard the rest of the batch. Technical scoring failures are retried separately and do not consume a content-revision round. Resume checks both a rule fingerprint and an input fingerprint; failed conditions go to `revisions.jsonl.failed.jsonl` and are retried.
 
 The script writes revisions with `human="未核验"` (unverified). Human verification by two reviewers is enforced later at export time; the script never fabricates approvals.
 
-### 5. Build the final 1,500 pairs
+### 6. Build the final 1,500 pairs
 
 ```bash
 CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
@@ -112,7 +121,7 @@ CAND_SCORES=cand_scores.jsonl REVISIONS=revisions.jsonl EXPECT=1500 \
 
 Retention criteria: the rejected text is the original candidate verbatim; the chosen revision has all seven dimensions at 2, correct rationale and answer, and passed human verification recorded by two reviewers. The script fails rather than writing fewer than 1,500 pairs.
 
-### 6. DPO and ablations
+### 7. DPO and ablations
 
 ```bash
 bash dpo/run_qwen_dpo.sh run
@@ -122,7 +131,7 @@ bash baselines/run_random.sh run && bash baselines/run_random.sh export
 
 All four ablations use exactly the same 1,500 conditions as the main method: Random samples two candidates under the same condition with a random direction; Rank takes the 1st vs. 5th candidate from the seven-dimensional ranking; SimPO reuses the main pairs; Chosen-only continues SFT on chosen responses only.
 
-### 7. Evaluation
+### 8. Evaluation
 
 ```bash
 # Generate one item per condition (temperature 0.80, up to 4,096 new tokens)
