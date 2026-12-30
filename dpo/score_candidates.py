@@ -28,6 +28,7 @@ import concurrent.futures as cf
 import hashlib
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -50,6 +51,8 @@ EXTRA_BODY.update(json.loads(os.environ.get("JUDGE_EXTRA_BODY", "{}")))
 CONCURRENCY = int(os.environ.get("CONCURRENCY", "16"))
 TRIES = int(os.environ.get("JUDGE_TRIES", "3"))
 LV = {"L1": 1, "L2": 2, "L3": 3, "L4": 4, "L5": 5}
+# 与 eval_v4.TYPE_RE 一致：从完整命题提示中抽出实际题型，作为 type_requirement 传给评审
+TYPE_RE = re.compile(r"一道高中数学\s*(选择题|填空题|解答题)")
 REQ = ("C", "K", "D_actual", "R", "M", "S", "U", "C_e", "err", "flags", "valid", "repairable")
 LOCK = threading.Lock()
 
@@ -75,7 +78,7 @@ repairable：在保持目标知识点、难度、数学核心素养、MATH 任�
 
 VERSION = hashlib.sha256(json.dumps({
     "sys": SYS, "model": MODEL, "url": URL, "max_tokens": MAX_TOKENS,
-    "extra_body": EXTRA_BODY, "implementation": 1,
+    "extra_body": EXTRA_BODY, "implementation": 2,
 }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -144,6 +147,10 @@ def score_one(row):
         return cid, idx, None, "缺少 targets（含 D）"
     if not prompt.strip():
         return cid, idx, None, "缺少 prompt"
+    m = TYPE_RE.search(prompt)
+    if not m:
+        return cid, idx, None, "无法从 prompt 解析题型（选择题/填空题/解答题）"
+    type_req = m.group(1)
     if not raw:
         return cid, idx, {
             "condition_id": cid, "candidate_idx": idx, "prompt": prompt,
@@ -153,7 +160,8 @@ def score_one(row):
             "valid": False, "repairable": False,
             "score_version": VERSION, "input_sha256": digest({"cid": cid, "idx": idx, "raw": raw}),
         }, ""
-    body = json.dumps({"targets": targets, "type_requirement": prompt,
+    # 与 eval_v4.run 一致：type_requirement 只传题型（选择题/填空题/解答题），不传整条 prompt
+    body = json.dumps({"targets": targets, "type_requirement": type_req,
                        "raw_output": raw, "generation_truncated": bool(row.get("truncated"))},
                       ensure_ascii=False)
     why = "未尝试"

@@ -84,7 +84,7 @@ VERSION = hashlib.sha256(json.dumps({
     "revise_sys": REVISE_SYS, "verify_sys": VERIFY_SYS, "judge_sys": JUDGE_SYS,
     "revise_model": REVISE_MODEL, "revise_api": REVISE_API,
     "judge_model": MODEL, "judge_url": URL, "judge_max_tokens": MAX_TOKENS,
-    "extra_body": EXTRA_BODY, "max_rounds": MAX_ROUNDS, "implementation": 3,
+    "extra_body": EXTRA_BODY, "max_rounds": MAX_ROUNDS, "implementation": 4,
 }, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -163,13 +163,17 @@ def evaluate(text, targets, type_req):
 
 
 def revise(prompt, type_req, targets, rejected, rounds):
-    """返回 (修订稿, 复评, answer_ok, analysis_ok, 轮数)；失败返回 (None, 原因, 轮数)。"""
+    """返回 (修订稿, 复评, answer_ok, analysis_ok, 轮数)；失败返回 (None, 原因, 轮数)。
+
+    targets 仅保留在签名中用于调用方兼容；原命题条件文本 prompt 已包含 K/D/R/M 四项属性。
+    """
     feedback_text = feedback(rejected)
     text = rejected["raw_output"]
     for used in range(1, rounds + 1):
-        user = ("原命题条件：\n%s\n\n目标属性：\n%s\n\n原始候选完整输出：\n%s\n\n审核反馈：\n%s\n\n"
-                "请保持命题条件不变，修复已指出的问题，返回完整题干、解析答案及修改说明。"
-                % (prompt, json.dumps(targets, ensure_ascii=False), text, feedback_text))
+        # 用户输入按论文附录 A.5 分成：原命题条件、题型要求、原始候选完整输出、审核反馈
+        user = ("原命题条件：\n%s\n\n题型要求：\n%s\n\n原始候选完整输出：\n%s\n\n审核反馈：\n%s\n\n"
+                "请保持命题条件不变，修复已指出的问题，返回完整题干、解析、答案及修改说明。"
+                % (prompt, type_req, text, feedback_text))
         content, _reasoning = chat(REVISE_API, REVISE_KEY, REVISE_MODEL,
                                    [{"role": "system", "content": REVISE_SYS},
                                     {"role": "user", "content": user}], 8192)
