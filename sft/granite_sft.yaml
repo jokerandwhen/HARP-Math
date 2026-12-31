@@ -14,7 +14,7 @@ lora_target: q_proj,k_proj,v_proj,o_proj
 lora_rank: 16
 lora_alpha: 32
 lora_dropout: 0.05
-dataset_dir: /path/to/harp-math/outputs/sft_last/data
+dataset_dir: /path/to/harp-math/outputs/sft_mix_v2/data
 dataset: mixed_train
 output_dir: /path/to/harp-math/outputs/granite_sft/model
 logging_dir: /path/to/harp-math/outputs/granite_sft/logs

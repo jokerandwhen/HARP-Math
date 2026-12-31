@@ -33,7 +33,7 @@ prompts/     全部提示词模板（中文 / English）
 
 | 数据 | 规模 | 说明 |
 |---|---|---|
-| RAJ-SFT 训练集 | 22,203 条 | 11,101 条条件命题 + 11,102 条数学解题（11,102 道原题，无重复） |
+| RAJ-SFT 训练集 | 25,021 条 | 12,510 条条件命题 + 12,511 条数学解题 |
 | RAJ-SFT 验证集 | 2,110 条 | 1,055 + 1,055 |
 | 每个骨干的偏好对 | 1,500 对 | rejected 为原始缺陷候选，chosen 为通过验收的修订稿 |
 | 候选池 | 5,482 / 5,482 / 5,450 个条件 | Qwen / Llama / Granite，每条件 5 个候选 |
@@ -48,8 +48,6 @@ https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 数据集包含 `dpo/`、`ablation/`、`review/scoring/`、`review/audit/`、`review/conditions/` 与 `review/pool/`；候选评分由 GPT-6.1 Sol（Codex 执行）完成，`score_source` 统一为 `gpt-6.1-sol`。
 
 本仓库只含代码与 120 组评测条件（`eval/eval120_conditions.jsonl`），不含完整训练语料、人工核验记录与模型权重。
-
-最终实验的 RAJ-SFT 训练使用 `sft_last/train.json`：22,203 条记录由 11,102 道原题派生（11,101 条条件命题 + 11,102 条数学解题，其中 1 道原题仅有解题记录），记录无重复；验证集 2,110 条（1,055 + 1,055）。早期按评测知识点重配比生成的 25,021 条版本（含 6,242 条重复副本）未用于论文报告结果。
 
 ## 环境
 

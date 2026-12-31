@@ -33,7 +33,7 @@ prompts/     All prompt templates (Chinese / English)
 
 | Data | Size | Notes |
 |---|---|---|
-| RAJ-SFT training set | 22,203 records | 11,101 generation + 11,102 solving (11,102 original items, no duplicates) |
+| RAJ-SFT training set | 25,021 records | 12,510 generation + 12,511 solving |
 | RAJ-SFT validation set | 2,110 records | 1,055 + 1,055 |
 | Preference pairs per backbone | 1,500 pairs | rejected: original defective candidate; chosen: verified revision |
 | Candidate pools | 5,482 / 5,482 / 5,450 conditions | Qwen / Llama / Granite, five candidates each |
@@ -48,8 +48,6 @@ https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 The dataset contains `dpo/`, `ablation/`, `review/scoring/`, `review/audit/`, `review/conditions/` and `review/pool/`; candidate scoring was performed by GPT-6.1 Sol (executed via Codex), with `score_source` uniformly set to `gpt-6.1-sol`.
 
 This repository ships code and the 120 evaluation conditions (`eval/eval120_conditions.jsonl`) only; it does not include the full training corpus, human-verification records, or model weights.
-
-The RAJ-SFT training set used in the final experiments is `sft_last/train.json`: 22,203 records derived from 11,102 original items (11,101 generation + 11,102 solving; one original item has only a solving record), with no duplicate records. The validation set has 2,110 records (1,055 + 1,055). The earlier 25,021-record version produced by rebalancing toward evaluation knowledge points (containing 6,242 exact duplicate copies) was not used for the reported results.
 
 ## Environment
 

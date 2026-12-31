@@ -1,4 +1,4 @@
-### 对照：无解析联合（Joint-noana）—— 22,203 条命题+解题记录，命题只出题干+答案、解题只出答案（论文 5.1）
+### 对照：无解析联合（Joint-noana）—— 25,021 条命题+解题记录，命题只出题干+答案、解题只出答案（论文 5.1）
 ### 与主实验一致训练 782 步（每设备 1 × 累积 16 × 2 卡）
 model_name_or_path: /path/to/models/Qwen3-8B-Base
 trust_remote_code: true
