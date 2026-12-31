@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 """构造论文第 5.1 节的两组 SFT 对照数据：Prop 与 Joint-noana。
 
-论文表 5 / 表 12 的口径：
-- Prop：只用 12,510 条条件命题记录，目标输出仍为「题干 + 解析 + 答案」；
-- Joint-noana：用全部 25,021 条命题与解题记录，但命题任务只输出「题干 + 答案」，
+实际 RAJ-SFT 训练口径（`sft_last`，22,203 条，无重复）：
+- Prop：只用 11,101 条条件命题记录，目标输出仍为「题干 + 解析 + 答案」；
+- Joint-noana：用全部 22,203 条命题与解题记录，但命题任务只输出「题干 + 答案」，
   解题任务只输出「答案」，两者都不含解析。
 
-输入为 SFT 混合集（与 sft_mix_v2 的 train.json / val.json 同格式，sharegpt messages）。
+输入为 SFT 混合集（与 sft_last 的 train.json / val.json 同格式，sharegpt messages）。
 条件命题样本以 assistant 末尾的【命题结束】识别，数学解题样本以【解答结束】识别。
 
 输出
@@ -15,7 +15,7 @@
     joint_noana/train.json、joint_noana/val.json、joint_noana/dataset_info.json
 
 用法
-    python build_ablation_sets.py --src sft_mix_v2 --out .
+    python build_ablation_sets.py --src sft_last --out .
 """
 import argparse
 import json
@@ -24,8 +24,8 @@ import re
 
 TAGS = {"role_tag": "role", "content_tag": "content",
         "user_tag": "user", "assistant_tag": "assistant"}
-# 论文表 4 / 表 12：Prop 只用条件命题记录，Joint-noana 用全部两类记录
-EXPECT = {"train": {"prop": 12510, "joint_noana": 25021},
+# 实际 RAJ-SFT 口径：Prop 只用条件命题记录，Joint-noana 用全部两类记录
+EXPECT = {"train": {"prop": 11101, "joint_noana": 22203},
           "val": {"prop": 1055, "joint_noana": 2110}}
 
 
@@ -53,7 +53,7 @@ def split_assistant(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", default="sft_mix_v2", help="SFT 混合集目录")
+    ap.add_argument("--src", default="sft_last", help="SFT 混合集目录")
     ap.add_argument("--out", default=".", help="输出根目录")
     args = ap.parse_args()
 
@@ -93,7 +93,7 @@ def main():
               % (split, len(rows), n_gen, n_solve, unknown, len(prop), len(noana), drop["noana"]))
         need = EXPECT[split]
         if len(prop) != need["prop"] or len(noana) != need["joint_noana"]:
-            raise SystemExit("%s：Prop %d 条（论文应为 %d）、Joint-noana %d 条（论文应为 %d），"
+            raise SystemExit("%s：Prop %d 条（应为 %d）、Joint-noana %d 条（应为 %d），"
                              "解析失败 %d 条；请先补齐训练数据的解析与答案"
                              % (split, len(prop), need["prop"], len(noana),
                                 need["joint_noana"], drop["noana"]))

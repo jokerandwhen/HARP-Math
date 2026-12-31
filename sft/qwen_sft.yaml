@@ -13,11 +13,11 @@ lora_target: q_proj,k_proj,v_proj,o_proj
 lora_rank: 16
 lora_alpha: 32
 lora_dropout: 0.05
-dataset_dir: /path/to/harp-math/outputs/sft_mix_v2/data
+dataset_dir: /path/to/harp-math/outputs/sft_last/data
 dataset: mixed_train
 eval_dataset: mixed_val
-output_dir: /path/to/harp-math/outputs/sft_mix_v2/model
-logging_dir: /path/to/harp-math/outputs/sft_mix_v2/logs/formal
+output_dir: /path/to/harp-math/outputs/sft_last/model
+logging_dir: /path/to/harp-math/outputs/sft_last/logs/formal
 cutoff_len: 4096
 packing: false
 train_on_prompt: false

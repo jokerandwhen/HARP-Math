@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""组装 RAJ-SFT 的联合监督数据（论文 3.3 / 3.4 节）。
+"""组装 RAJ-SFT 的联合监督数据（实际训练口径，`sft_last/train.json`）。
 
-论文口径：
-- 训练集 25,021 条 = 条件命题 12,510 条 + 数学解题 12,511 条；
+训练口径：
+- 训练集 22,203 条 = 条件命题 11,101 条 + 数学解题 11,102 条；
 - 验证集 2,110 条 = 条件命题 1,055 条 + 数学解题 1,055 条；
-- 两类记录通过原题 ID 关联；数据划分以原题为单位，同一原题的命题与解题记录
+- 两类记录通过原题 ID 关联，数据划分以原题为单位，同一原题的命题与解题记录
   必须落在同一集合；
-- 两类记录混合后按固定随机种子打乱，沿用 sharegpt messages 格式。
+- 记录 ID 无重复；两类记录混合后按固定随机种子打乱，沿用 sharegpt messages 格式。
 
 输入：四份已复核的 sharegpt JSON/JSONL（condition-generation / solve 各 train / val）。
     condition 记录 id 形如 "<原题ID>::generation"，solve 记录形如 "<原题ID>::solve"。
@@ -23,16 +23,14 @@
 import argparse
 import json
 import random
-import re
 from pathlib import Path
 
 EXPECT = {
-    "train": {"generation": 12510, "solve": 12511},
+    "train": {"generation": 11101, "solve": 11102},
     "val": {"generation": 1055, "solve": 1055},
 }
 TAGS = {"role_tag": "role", "content_tag": "content",
         "user_tag": "user", "assistant_tag": "assistant"}
-LABEL_RE = re.compile(r"数学素养\s*(?=[：:])")
 
 
 def load_rows(path):
@@ -48,15 +46,6 @@ def load_rows(path):
 
 def base_id(rid):
     return str(rid).split("::")[0]
-
-
-def normalize_prompts(rows):
-    """统一旧批次提示词中的“数学素养：”为论文 A.1 的“数学核心素养：”。"""
-    for row in rows:
-        for msg in row.get("messages") or []:
-            if isinstance(msg.get("content"), str):
-                msg["content"] = LABEL_RE.sub("数学核心素养", msg["content"])
-    return rows
 
 
 def check_split(name, gen_rows, solve_rows):
@@ -84,7 +73,7 @@ def check_split(name, gen_rows, solve_rows):
     want = EXPECT[name]
     if len(gen_rows) != want["generation"] or len(solve_rows) != want["solve"]:
         raise SystemExit(
-            "%s 数量与论文表 4 不一致：条件命题 %d（应为 %d），数学解题 %d（应为 %d）"
+            "%s 数量与训练集口径不一致：条件命题 %d（应为 %d），数学解题 %d（应为 %d）"
             % (name, len(gen_rows), want["generation"], len(solve_rows), want["solve"]))
 
 
@@ -114,7 +103,6 @@ def main():
     val = gen_val + solve_val
     rng.shuffle(train)
     rng.shuffle(val)
-    train, val = normalize_prompts(train), normalize_prompts(val)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
