@@ -27,6 +27,7 @@ baselines/   Random / Rank / SimPO / Chosen-only 四组消融
 eval/        120 组评测条件、vLLM 生成、七维评测
 export/      LoRA 合并导出配置（SFT / DPO / 四组基线）
 prompts/     全部提示词模板（中文 / English）
+figures/     图 2–5 绘制脚本、分组统计表与复现说明
 ```
 
 ## 数据
@@ -231,6 +232,7 @@ W   = 0.1(P_K + P_D + P_R + P_M) + 0.2(P_C + P_S + P_U)
 - 所有 API Key 通过环境变量传入，仓库不含密钥；服务器账号与本地路径已脱敏。
 - 候选评分（`dpo/score_candidates.py`）、修订（`dpo/revise_candidates.py`）与最终构对（`dpo/build_final_pairs.py`）共用 `harp_checks.candidate_eligible`，统一要求 `valid` 且 `repairable=true`；失败项分别写入 `*.failed.jsonl`，重跑自动续做。
 - 配置文件中的路径、数据集名称需按实际机器修改。
+- 图 2–5 可由 `figures/data/figure_counts.csv` 直接复现：`pip install -r figures/requirements.txt` 后运行 `python figures/plot_figures.py`，输出写入 `figures/output/`；说明见 `figures/README.md`。
 - 主实验评分由大语言模型完成，测试输出未做独立人工复核；难度与素养维度的判断可能存在偏差。
 
 ## 关键词

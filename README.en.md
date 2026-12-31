@@ -27,6 +27,7 @@ baselines/   Random / Rank / SimPO / Chosen-only ablations
 eval/        120 evaluation conditions, vLLM generation, seven-dimensional scoring
 export/      LoRA merge/export configs (SFT / DPO / four baselines)
 prompts/     All prompt templates (Chinese / English)
+figures/     Figure 2–5 plotting script, grouped count table and reproduction notes
 ```
 
 ## Data
@@ -231,6 +232,7 @@ Chinese versions are under [prompts/zh/](prompts/zh/).
 - API keys are read from environment variables; no secrets are stored in this repository. Server accounts and local paths have been sanitized.
 - Candidate scoring (`dpo/score_candidates.py`), revision (`dpo/revise_candidates.py`) and final pair construction (`dpo/build_final_pairs.py`) share `harp_checks.candidate_eligible`, which requires `valid` and `repairable=true`. Failed items are written to `*.failed.jsonl` and retried on the next run.
 - Paths and dataset names in configs must be adapted to your machine.
+- Figures 2–5 can be reproduced from `figures/data/figure_counts.csv`: run `pip install -r figures/requirements.txt` and `python figures/plot_figures.py`; outputs are written to `figures/output/` (see `figures/README.md`).
 - Main results rely on LLM judging without independent human verification of test outputs; difficulty and competency judgments may be biased.
 
 ## Keywords
