@@ -136,7 +136,7 @@ bash baselines/run_random.sh run && bash baselines/run_random.sh export
 
 ### 8. 评测
 
-主实验的 12 个模型使用 `eval/eval120_conditions.jsonl`（100 条 `SFTEVAL_*` + 20 条 `SFTEVAL_EXT101–120`）；Table 14 的四个消融模型（Chosen-only、Random、Rank、SimPO）使用 `eval/table14_ablation_conditions.jsonl`（100 条 `HARP_BAL100_*` + 同一组 20 条 `SFTEVAL_EXT101–120`）。两套条件共享 20 条 EXT 条件，100 条基础条件不同。
+主实验的 12 个模型使用 `eval/eval120_conditions.jsonl`；Table 14 的四个消融模型（Chosen-only、Random、Rank、SimPO）使用 `eval/table14_ablation_conditions.jsonl`。120个出题条件相同
 
 ```bash
 # 生成 120 组条件下的题目（温度 0.80、最大新增 4,096）
