@@ -136,8 +136,7 @@ All four ablations use exactly the same 1,500 conditions as the main method: Ran
 
 ### 8. Evaluation
 
-The 12 models in the main experiment use `eval/eval120_conditions.jsonl` (100 `SFTEVAL_*` + 20 `SFTEVAL_EXT101–120`); the four ablation models in Table 14 (Chosen-only, Random, Rank, and SimPO) use `eval/table14_ablation_conditions.jsonl` (100 `HARP_BAL100_*` + the same 20 `SFTEVAL_EXT101–120` conditions). The two sets share the 20 EXT conditions, while their 100 base conditions differ.
-
+The 12 models in the main experiment use `eval/eval120_conditions.jsonl` ; the four ablation models in Table 14 (Chosen-only, Random, Rank, and SimPO) use `eval/table14_ablation_conditions.jsonl`.
 ```bash
 # Generate one item per condition (temperature 0.80, up to 4,096 new tokens)
 python eval/gen_vllm.py --model /path/to/model \
