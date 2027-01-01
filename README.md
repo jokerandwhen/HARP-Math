@@ -24,7 +24,7 @@ HARP-Math 是一个面向中国高中数学的两阶段命题框架：先用 **R
 sft/         RAJ-SFT 配置、启动脚本、数据构建（含 Prop / Joint-noana 对照）
 dpo/         HVR-DPO 配置、候选生成、条件筛选、修订流程、偏好对构建、Rank 基线
 baselines/   Random / Rank / SimPO / Chosen-only 四组消融
-eval/        120 组评测条件、vLLM 生成、七维评测
+eval/        主实验与消融的两组评测条件、vLLM 生成、七维评测
 export/      LoRA 合并导出配置（SFT / DPO / 四组基线）
 prompts/     全部提示词模板（中文 / English）
 figures/     图 2–5 绘制脚本、分组统计表与复现说明
@@ -38,7 +38,7 @@ figures/     图 2–5 绘制脚本、分组统计表与复现说明
 | RAJ-SFT 验证集 | 2,110 条 | 1,055 + 1,055 |
 | 每个骨干的偏好对 | 1,500 对 | rejected 为原始缺陷候选，chosen 为通过验收的修订稿 |
 | 候选池 | 5,482 / 5,482 / 5,450 个条件 | Qwen / Llama / Granite，每条件 5 个候选 |
-| 评测条件 | 120 组 | 100 条 `SFTEVAL_*` + 20 条 `SFTEVAL_EXT101–120`；主实验与四个消融共用 |
+| 评测条件 | 120 组 × 2 | Table 11 主实验：100 条 `SFTEVAL_*` + 20 条 `SFTEVAL_EXT101–120`；Table 14 消融：100 条 `HARP_BAL100_*` + 同一组 20 条 EXT |
 
 偏好数据、消融配对与核对材料（候选七维评分、audit、入选条件与条件池）已发布于 Hugging Face：
 
@@ -48,7 +48,7 @@ https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 
 数据集包含 `dpo/`、`ablation/`、`review/scoring/`、`review/audit/`、`review/conditions/` 与 `review/pool/`；候选评分由 GPT-6.1 Sol（Codex 执行）完成，`score_source` 统一为 `gpt-6.1-sol`。
 
-本仓库只含代码与 120 组评测条件（`eval/eval120_conditions.jsonl`），不含完整训练语料、人工核验记录与模型权重。
+本仓库只含代码与两组评测条件（`eval/eval120_conditions.jsonl` 与 `eval/table14_ablation_conditions.jsonl`），不含完整训练语料、人工核验记录与模型权重。
 
 ## 环境
 
@@ -136,7 +136,7 @@ bash baselines/run_random.sh run && bash baselines/run_random.sh export
 
 ### 8. 评测
 
-主实验的 12 个模型与 Table 14 的四个消融模型（Chosen-only、Random、Rank、SimPO）使用同一份 120 组评测条件 `eval/eval120_conditions.jsonl`（100 条 `SFTEVAL_*` + 20 条 `SFTEVAL_EXT101–120`），不另设消融专用条件集。
+主实验的 12 个模型使用 `eval/eval120_conditions.jsonl`（100 条 `SFTEVAL_*` + 20 条 `SFTEVAL_EXT101–120`）；Table 14 的四个消融模型（Chosen-only、Random、Rank、SimPO）使用 `eval/table14_ablation_conditions.jsonl`（100 条 `HARP_BAL100_*` + 同一组 20 条 `SFTEVAL_EXT101–120`）。两套条件共享 20 条 EXT 条件，100 条基础条件不同。
 
 ```bash
 # 生成 120 组条件下的题目（温度 0.80、最大新增 4,096）

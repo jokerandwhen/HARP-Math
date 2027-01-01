@@ -24,7 +24,7 @@ Seven-dimensional weighted criterion-satisfaction index W (0–100):
 sft/         RAJ-SFT configs, launch scripts, data builders (incl. Prop / Joint-noana)
 dpo/         HVR-DPO configs, candidate generation, condition selection, revision pipeline, pair builders, Rank
 baselines/   Random / Rank / SimPO / Chosen-only ablations
-eval/        120 evaluation conditions, vLLM generation, seven-dimensional scoring
+eval/        evaluation condition sets for main and ablations, vLLM generation, seven-dimensional scoring
 export/      LoRA merge/export configs (SFT / DPO / four baselines)
 prompts/     All prompt templates (Chinese / English)
 figures/     Figure 2–5 plotting script, grouped count table and reproduction notes
@@ -38,7 +38,7 @@ figures/     Figure 2–5 plotting script, grouped count table and reproduction 
 | RAJ-SFT validation set | 2,110 records | 1,055 + 1,055 |
 | Preference pairs per backbone | 1,500 pairs | rejected: original defective candidate; chosen: verified revision |
 | Candidate pools | 5,482 / 5,482 / 5,450 conditions | Qwen / Llama / Granite, five candidates each |
-| Evaluation conditions | 120 | 100 `SFTEVAL_*` + 20 `SFTEVAL_EXT101–120`; shared by the main experiment and all four ablations |
+| Evaluation conditions | 120 × 2 | Table 11 main experiment: 100 `SFTEVAL_*` + 20 `SFTEVAL_EXT101–120`; Table 14 ablations: 100 `HARP_BAL100_*` + the same 20 EXT conditions |
 
 Preference data, ablation pairs and review artifacts (seven-dimensional candidate scores, audit tables, selected conditions and condition pools) are published on Hugging Face:
 
@@ -48,7 +48,7 @@ https://huggingface.co/datasets/wangchong123321/HARP-Math-DPO-1500
 
 The dataset contains `dpo/`, `ablation/`, `review/scoring/`, `review/audit/`, `review/conditions/` and `review/pool/`; candidate scoring was performed by GPT-6.1 Sol (executed via Codex), with `score_source` uniformly set to `gpt-6.1-sol`.
 
-This repository ships code and the 120 evaluation conditions (`eval/eval120_conditions.jsonl`) only; it does not include the full training corpus, human-verification records, or model weights.
+This repository ships code and two evaluation condition sets (`eval/eval120_conditions.jsonl` and `eval/table14_ablation_conditions.jsonl`) only; it does not include the full training corpus, human-verification records, or model weights.
 
 ## Environment
 
@@ -136,7 +136,7 @@ All four ablations use exactly the same 1,500 conditions as the main method: Ran
 
 ### 8. Evaluation
 
-The 12 models in the main experiment and the four ablation models in Table 14 (Chosen-only, Random, Rank, and SimPO) use the same 120 evaluation conditions in `eval/eval120_conditions.jsonl` (100 `SFTEVAL_*` + 20 `SFTEVAL_EXT101–120`); there is no separate condition set for the ablations.
+The 12 models in the main experiment use `eval/eval120_conditions.jsonl` (100 `SFTEVAL_*` + 20 `SFTEVAL_EXT101–120`); the four ablation models in Table 14 (Chosen-only, Random, Rank, and SimPO) use `eval/table14_ablation_conditions.jsonl` (100 `HARP_BAL100_*` + the same 20 `SFTEVAL_EXT101–120` conditions). The two sets share the 20 EXT conditions, while their 100 base conditions differ.
 
 ```bash
 # Generate one item per condition (temperature 0.80, up to 4,096 new tokens)
