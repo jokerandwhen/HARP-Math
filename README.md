@@ -38,7 +38,7 @@ figures/     图 2–5 绘制脚本、分组统计表与复现说明
 | RAJ-SFT 验证集 | 2,110 条 | 1,055 + 1,055 |
 | 每个骨干的偏好对 | 1,500 对 | rejected 为原始缺陷候选，chosen 为通过验收的修订稿 |
 | 候选池 | 5,482 / 5,482 / 5,450 个条件 | Qwen / Llama / Granite，每条件 5 个候选 |
-| 评测条件 | 120 组 | 100 组来自训练配置 + 20 组新增 |
+| 评测条件 | 120 组 | 100 条 `SFTEVAL_*` + 20 条 `SFTEVAL_EXT101–120`；主实验与四个消融共用 |
 
 偏好数据、消融配对与核对材料（候选七维评分、audit、入选条件与条件池）已发布于 Hugging Face：
 
@@ -135,6 +135,8 @@ bash baselines/run_random.sh run && bash baselines/run_random.sh export
 四组消融与主方法使用完全相同的 1,500 个条件：Random 同条件随机两候选并随机方向；Rank 取七维排序第 1 名 vs 第 5 名；SimPO 复用主方法配对；Chosen-only 只用 chosen 继续 SFT。
 
 ### 8. 评测
+
+主实验的 12 个模型与 Table 14 的四个消融模型（Chosen-only、Random、Rank、SimPO）使用同一份 120 组评测条件 `eval/eval120_conditions.jsonl`（100 条 `SFTEVAL_*` + 20 条 `SFTEVAL_EXT101–120`），不另设消融专用条件集。
 
 ```bash
 # 生成 120 组条件下的题目（温度 0.80、最大新增 4,096）

@@ -38,7 +38,7 @@ figures/     Figure 2–5 plotting script, grouped count table and reproduction 
 | RAJ-SFT validation set | 2,110 records | 1,055 + 1,055 |
 | Preference pairs per backbone | 1,500 pairs | rejected: original defective candidate; chosen: verified revision |
 | Candidate pools | 5,482 / 5,482 / 5,450 conditions | Qwen / Llama / Granite, five candidates each |
-| Evaluation conditions | 120 | 100 reused from training configurations + 20 new |
+| Evaluation conditions | 120 | 100 `SFTEVAL_*` + 20 `SFTEVAL_EXT101–120`; shared by the main experiment and all four ablations |
 
 Preference data, ablation pairs and review artifacts (seven-dimensional candidate scores, audit tables, selected conditions and condition pools) are published on Hugging Face:
 
@@ -135,6 +135,8 @@ bash baselines/run_random.sh run && bash baselines/run_random.sh export
 All four ablations use exactly the same 1,500 conditions as the main method: Random samples two candidates under the same condition with a random direction; Rank takes the 1st vs. 5th candidate from the seven-dimensional ranking; SimPO reuses the main pairs; Chosen-only continues SFT on chosen responses only.
 
 ### 8. Evaluation
+
+The 12 models in the main experiment and the four ablation models in Table 14 (Chosen-only, Random, Rank, and SimPO) use the same 120 evaluation conditions in `eval/eval120_conditions.jsonl` (100 `SFTEVAL_*` + 20 `SFTEVAL_EXT101–120`); there is no separate condition set for the ablations.
 
 ```bash
 # Generate one item per condition (temperature 0.80, up to 4,096 new tokens)
